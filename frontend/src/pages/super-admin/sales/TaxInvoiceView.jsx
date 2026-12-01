@@ -28,7 +28,8 @@ import {
   UploadCloud
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, compressImageDataUrl } from '../../../utils/userDirectory';
+import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
 import {
   fetchInvoicesFromApi,
@@ -47,6 +48,7 @@ export default function TaxInvoiceView({
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
+  const [isSubmittingInvoice, setIsSubmittingInvoice] = useState(false);
 
   // Sub-ribbon tab (Image 2: [📄 Invoice] [📋 Payment Followup])
   const [subTab, setSubTab] = useState('Invoice'); // 'Invoice' | 'Payment Followup'
@@ -634,23 +636,25 @@ export default function TaxInvoiceView({
     return filteredList.slice(start, start + rowsPerPage);
   }, [filteredList, currentPage, rowsPerPage]);
 
-  // Product Image Handlers (Image 1 & Image 2)
-  const handleProductImageUpload = (e, fieldKey) => {
+  // Product Image Handlers (Image 1 & Image 2) with client-side compression
+  const handleProductImageUpload = async (e, fieldKey) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       toast.error('Please upload an image file (PNG, JPG, WEBP)');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (uploadEvent) => {
+    try {
+      const compressed = await compressImageDataUrl(file, 900, 0.82);
       setAddInvoiceForm((prev) => ({
         ...prev,
-        [fieldKey]: uploadEvent.target.result
+        [fieldKey]: compressed
       }));
       toast.success(`${fieldKey === 'productImage1' ? 'Product Image 1' : 'Product Image 2'} uploaded!`);
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to process uploaded image');
+    }
   };
 
   const handleRemoveProductImage = (fieldKey) => {
@@ -661,8 +665,9 @@ export default function TaxInvoiceView({
   };
 
   // Create Tax Invoice Handler (Image 3)
-  const handleAddInvoiceSubmit = (e) => {
+  const handleAddInvoiceSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingInvoice) return;
     if (!addInvoiceForm.customer || addInvoiceForm.customer === 'Select Customer') {
       toast.error('Please select a Customer');
       return;
@@ -685,10 +690,71 @@ export default function TaxInvoiceView({
     if (advPaid >= totalVal && totalVal > 0) status = 'Paid';
     else if (advPaid > 0) status = 'Partially Paid';
 
+    if (editingInvoiceId) {
+      const existingInv = invoices.find((inv) => String(inv.id) === String(editingInvoiceId));
+      const editedObj = {
+        ...(existingInv || {}),
+        id: editingInvoiceId,
+        invoiceNo: addInvoiceForm.invoiceNumber.trim() || existingInv?.invoiceNo || '',
+        date: addInvoiceForm.invoiceDate || existingInv?.date || '',
+        customer: addInvoiceForm.customer,
+        opportunityOrder: addInvoiceForm.opportunityOrder,
+        referenceNumber: addInvoiceForm.referenceNumber,
+        lpoDate: addInvoiceForm.lpoDate,
+        lpoNumber: addInvoiceForm.lpoNumber,
+        paymentLocation: addInvoiceForm.paymentLocation,
+        attention: addInvoiceForm.attention,
+        description: addInvoiceForm.description,
+        nextFollowup: addInvoiceForm.invoiceDueDate || existingInv?.nextFollowup || '',
+        subtotal: rawAmt,
+        vat: vatVal,
+        vatRate: addInvoiceForm.vatRate,
+        vatType: addInvoiceForm.vatType,
+        discount: addInvoiceForm.discount,
+        adjustment: addInvoiceForm.adjustment,
+        rawAmount: totalVal,
+        advancePaid: advPaid,
+        rawPaid: advPaid,
+        amount: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        paid: `AED ${advPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        balance: `AED ${balanceVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        status,
+        invoiceType: addInvoiceForm.invoiceType,
+        productImage1: addInvoiceForm.productImage1 || null,
+        productImage2: addInvoiceForm.productImage2 || null,
+        productImages: [addInvoiceForm.productImage1, addInvoiceForm.productImage2].filter(Boolean),
+        products: addInvoiceForm.products || []
+      };
+
+      setIsSubmittingInvoice(true);
+      try {
+        await saveInvoiceToApi(editedObj);
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+        setInvoices((prev) =>
+          prev.map((inv) => (String(inv.id) === String(editingInvoiceId) ? editedObj : inv))
+        );
+        toast.success(`Tax Invoice "${editedObj.invoiceNo}" updated in database!`);
+        setEditingInvoiceId(null);
+        setViewMode('list');
+      } catch (err) {
+        toast.error(err?.message || 'Failed to update invoice in database');
+      } finally {
+        setIsSubmittingInvoice(false);
+      }
+      return;
+    }
+
+    const nextSeqNo = getNextDocumentSequence(invoices, 'CTINV#', 15259, ['invoiceNo', 'invoiceNumber']);
+    const typedInvoiceNo = addInvoiceForm.invoiceNumber.trim();
+    const invoiceNoExists =
+      typedInvoiceNo &&
+      invoices.some((inv) => String(inv.invoiceNo || '').trim().toLowerCase() === typedInvoiceNo.toLowerCase());
+    const finalInvoiceNo = !typedInvoiceNo || invoiceNoExists ? nextSeqNo : typedInvoiceNo;
+
     const newInvoice = {
-      id: Date.now(),
-      invoiceNo: addInvoiceForm.invoiceNumber.trim() || `CTINV#${15259 + invoices.length}`,
-      date: addInvoiceForm.invoiceDate || '16-11-2026',
+      id: `inv-${Date.now()}`,
+      invoiceNo: finalInvoiceNo,
+      date: addInvoiceForm.invoiceDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       owner: defaultOwner,
       ownerAvatarBg: 'bg-[#011635] text-white',
       opportunityOrder: addInvoiceForm.opportunityOrder || 'CTSO#3954',
@@ -700,12 +766,19 @@ export default function TaxInvoiceView({
       attention: addInvoiceForm.attention || 'Mr. shemeem',
       description: addInvoiceForm.description || `Commercial Tax Invoice for ${addInvoiceForm.customer}`,
       nextFollowup: addInvoiceForm.invoiceDueDate || '30-11-2026',
-      rawAmount: rawAmt,
+      subtotal: rawAmt,
+      vat: vatVal,
+      vatRate: addInvoiceForm.vatRate,
+      vatType: addInvoiceForm.vatType,
+      discount: addInvoiceForm.discount,
+      adjustment: addInvoiceForm.adjustment,
+      rawAmount: totalVal,
+      advancePaid: advPaid,
       rawPaid: advPaid,
       amount: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       paid: `AED ${advPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       balance: `AED ${balanceVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      status: status,
+      status,
       invoiceType: addInvoiceForm.invoiceType,
       productService: 'Commercial Technical Services',
       bizOpp: 'New Business',
@@ -715,74 +788,37 @@ export default function TaxInvoiceView({
       products: addInvoiceForm.products || []
     };
 
-    if (editingInvoiceId) {
-      let editedObj = null;
-      setInvoices((prev) =>
-        prev.map((inv) => {
-          if (inv.id === editingInvoiceId) {
-            editedObj = {
-              ...inv,
-              invoiceNo: addInvoiceForm.invoiceNumber.trim() || inv.invoiceNo,
-              date: addInvoiceForm.invoiceDate || inv.date,
-              customer: addInvoiceForm.customer,
-              opportunityOrder: addInvoiceForm.opportunityOrder,
-              referenceNumber: addInvoiceForm.referenceNumber,
-              lpoDate: addInvoiceForm.lpoDate,
-              lpoNumber: addInvoiceForm.lpoNumber,
-              paymentLocation: addInvoiceForm.paymentLocation,
-              attention: addInvoiceForm.attention,
-              description: addInvoiceForm.description,
-              nextFollowup: addInvoiceForm.invoiceDueDate || inv.nextFollowup,
-              rawAmount: rawAmt,
-              rawPaid: advPaid,
-              amount: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              paid: `AED ${advPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              balance: `AED ${balanceVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              status: status,
-              invoiceType: addInvoiceForm.invoiceType,
-              productImage1: addInvoiceForm.productImage1 || null,
-              productImage2: addInvoiceForm.productImage2 || null,
-              productImages: [addInvoiceForm.productImage1, addInvoiceForm.productImage2].filter(Boolean),
-              products: addInvoiceForm.products || []
-            };
-            saveInvoiceToApi(editedObj)
-              .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
-              .catch(() => toast.error('Failed to update invoice in database'));
-            return editedObj;
-          }
-          return inv;
-        })
-      );
-      toast.success(`Tax Invoice "${addInvoiceForm.invoiceNumber}" updated successfully!`);
-      setEditingInvoiceId(null);
+    setIsSubmittingInvoice(true);
+    try {
+      await saveInvoiceToApi(newInvoice);
+      window.dispatchEvent(new Event('alzaydan_sales_sync'));
+
+      const updatedList = [newInvoice, ...invoices];
+      setInvoices(updatedList);
+      toast.success(`Tax Invoice "${newInvoice.invoiceNo}" saved to database!`);
       setViewMode('list');
-      return;
+
+      // Reset and bump sequence safely
+      setAddInvoiceForm((prev) => ({
+        ...prev,
+        invoiceNumber: getNextDocumentSequence(updatedList, 'CTINV#', 15259, ['invoiceNo', 'invoiceNumber']),
+        amount: '',
+        discount: '',
+        adjustment: '',
+        advancePaid: '0.00',
+        description: '',
+        referenceNumber: '',
+        lpoNumber: '',
+        documentFileName: '',
+        productImage1: null,
+        productImage2: null,
+        products: []
+      }));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save invoice to database');
+    } finally {
+      setIsSubmittingInvoice(false);
     }
-
-    const updatedList = [newInvoice, ...invoices];
-    setInvoices(updatedList);
-    toast.success(`Tax Invoice "${newInvoice.invoiceNo}" generated successfully!`);
-    saveInvoiceToApi(newInvoice)
-      .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
-      .catch(() => toast.error('Failed to save invoice to database'));
-    setViewMode('list');
-
-    // Reset and bump sequence
-    setAddInvoiceForm((prev) => ({
-      ...prev,
-      invoiceNumber: `CTINV#${15260 + invoices.length}`,
-      amount: '',
-      discount: '',
-      adjustment: '',
-      advancePaid: '0.00',
-      description: '',
-      referenceNumber: '',
-      lpoNumber: '',
-      documentFileName: '',
-      productImage1: null,
-      productImage2: null,
-      products: []
-    }));
   };
 
   const handleOpenEdit = (item) => {
@@ -790,8 +826,8 @@ export default function TaxInvoiceView({
     setSelectedInvoiceDetail(null);
     setEditingInvoiceId(item.id);
 
-    const cleanAmt = parseFloat(String(item.rawAmount ?? item.amount ?? '0').replace(/[^0-9.]/g, '')) || 0;
-    const cleanAdv = parseFloat(String(item.rawPaid ?? item.paid ?? '0').replace(/[^0-9.]/g, '')) || 0;
+    const cleanAmt = parseFloat(String(item.subtotal ?? item.rawAmount ?? item.amount ?? '0').replace(/[^0-9.]/g, '')) || 0;
+    const cleanAdv = parseFloat(String(item.rawPaid ?? item.advancePaid ?? item.paid ?? '0').replace(/[^0-9.]/g, '')) || 0;
 
     setAddInvoiceForm({
       invoiceNumber: item.invoiceNo || 'CTINV#15259',
@@ -1552,9 +1588,10 @@ export default function TaxInvoiceView({
               <div className="flex items-center gap-2.5 self-end sm:self-auto">
                 <button
                   type="submit"
-                  className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
+                  disabled={isSubmittingInvoice}
+                  className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
                 >
-                  {editingInvoiceId ? 'Update Invoice' : 'Submit'}
+                  {isSubmittingInvoice ? 'Saving...' : editingInvoiceId ? 'Update Invoice' : 'Submit'}
                 </button>
                 <button
                   type="button"
@@ -2254,7 +2291,7 @@ export default function TaxInvoiceView({
                 onClick={() => {
                   setEditingInvoiceId(null);
                   setAddInvoiceForm({
-                    invoiceNumber: `CTINV#${15260 + invoices.length}`,
+                    invoiceNumber: getNextDocumentSequence(invoices, 'CTINV#', 15259, ['invoiceNo', 'invoiceNumber']),
                     customer: '',
                     opportunityOrder: '',
                     lpoDate: '',

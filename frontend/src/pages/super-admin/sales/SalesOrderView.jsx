@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
+import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
   fetchOrdersFromApi,
@@ -42,6 +43,7 @@ export default function SalesOrderView({
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
+  const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
 
   // Top category tab (Image 2)
   const [activeCategory, setActiveCategory] = useState('All');
@@ -918,7 +920,7 @@ export default function SalesOrderView({
     setEditingOrderId(null);
     setAddOrderForm((prev) => ({
       ...prev,
-      orderNumber: `CTSO#${3954 + orders.length}`,
+      orderNumber: getNextDocumentSequence(orders, 'CTSO#', 3954, ['orderNo', 'orderNumber']),
       orderTitle: '',
       customerName: '',
       pointOfContact: '',
@@ -988,8 +990,9 @@ export default function SalesOrderView({
   };
 
   // Handle Add / Edit Order Submit (Image 3)
-  const handleAddOrderSubmit = (e) => {
+  const handleAddOrderSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingOrder) return;
     if (!addOrderForm.customerName || addOrderForm.customerName === 'Select Customer') {
       toast.error('Please select a Customer Name');
       return;
@@ -1007,60 +1010,66 @@ export default function SalesOrderView({
     const totalVal = net + vatVal + adj;
 
     if (editingOrderId) {
-      setOrders((prev) =>
-        prev.map((o) => {
-          if (o.id === editingOrderId) {
-            const updatedOrder = {
-              ...o,
-              orderNo: addOrderForm.orderNumber.trim() || o.orderNo,
-              owner: addOrderForm.orderOwner || o.owner,
-              orderDate: addOrderForm.orderDate || o.orderDate,
-              details: addOrderForm.orderTitle.trim(),
-              customer: addOrderForm.customerName,
-              category: addOrderForm.type || o.category,
-              orderStatus: addOrderForm.orderStatus || o.orderStatus,
-              rawAmount: rawAmt,
-              amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              receivable: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              campaign: addOrderForm.campaign || o.campaign,
-              bizOpp: addOrderForm.businessOpportunity || o.bizOpp,
-              comments: addOrderForm.comments,
-              pointOfContact: addOrderForm.pointOfContact,
-              contactPerson: addOrderForm.contactPerson,
-              leadNumber: addOrderForm.leadNumber,
-              opportunityNumber: addOrderForm.opportunityNumber || '',
-              commercialOfferNumber: addOrderForm.commercialOfferNumber,
-              source: addOrderForm.source,
-              sourceName: addOrderForm.sourceName,
-              location: addOrderForm.location,
-              deliveryMethod: addOrderForm.deliveryMethod,
-              products: addOrderForm.products || o.products || []
-            };
-            saveOrderToApi(updatedOrder)
-              .then(() => {
-                window.dispatchEvent(new Event('alzaydan_order_updated'));
-                window.dispatchEvent(new Event('alzaydan_sales_sync'));
-              })
-              .catch(() => toast.error('Failed to update order in database'));
-            return updatedOrder;
-          }
-          return o;
-        })
-      );
-      toast.success(`Sales Order "${addOrderForm.orderNumber.trim()}" updated successfully!`);
-      setEditingOrderId(null);
-      setViewMode('list');
+      const existingOrder = orders.find((o) => String(o.id) === String(editingOrderId));
+      const updatedOrder = {
+        ...(existingOrder || {}),
+        id: editingOrderId,
+        orderNo: addOrderForm.orderNumber.trim() || existingOrder?.orderNo || '',
+        owner: addOrderForm.orderOwner || existingOrder?.owner || 'Super Admin',
+        orderDate: addOrderForm.orderDate || existingOrder?.orderDate || '',
+        details: addOrderForm.orderTitle.trim(),
+        customer: addOrderForm.customerName,
+        category: addOrderForm.type || existingOrder?.category || 'Supply And Installation',
+        orderStatus: addOrderForm.orderStatus || existingOrder?.orderStatus || 'Pending',
+        rawAmount: rawAmt,
+        amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        receivable: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        campaign: addOrderForm.campaign || existingOrder?.campaign || '',
+        bizOpp: addOrderForm.businessOpportunity || existingOrder?.bizOpp || 'New Business',
+        comments: addOrderForm.comments,
+        pointOfContact: addOrderForm.pointOfContact,
+        contactPerson: addOrderForm.contactPerson,
+        leadNumber: addOrderForm.leadNumber,
+        opportunityNumber: addOrderForm.opportunityNumber || '',
+        commercialOfferNumber: addOrderForm.commercialOfferNumber,
+        source: addOrderForm.source,
+        sourceName: addOrderForm.sourceName,
+        location: addOrderForm.location,
+        deliveryMethod: addOrderForm.deliveryMethod,
+        products: addOrderForm.products || existingOrder?.products || []
+      };
+
+      setIsSubmittingOrder(true);
+      try {
+        await saveOrderToApi(updatedOrder);
+        window.dispatchEvent(new Event('alzaydan_order_updated'));
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+        setOrders((prev) => prev.map((o) => (String(o.id) === String(editingOrderId) ? updatedOrder : o)));
+        toast.success(`Sales Order "${updatedOrder.orderNo}" updated in database!`);
+        setEditingOrderId(null);
+        setViewMode('list');
+      } catch (err) {
+        toast.error(err?.message || 'Failed to update order in database');
+      } finally {
+        setIsSubmittingOrder(false);
+      }
       return;
     }
 
+    const nextSeqNo = getNextDocumentSequence(orders, 'CTSO#', 3954, ['orderNo', 'orderNumber']);
+    const typedOrderNo = addOrderForm.orderNumber.trim();
+    const orderNoExists =
+      typedOrderNo && orders.some((o) => String(o.orderNo || '').trim().toLowerCase() === typedOrderNo.toLowerCase());
+    const finalOrderNo = !typedOrderNo || orderNoExists ? nextSeqNo : typedOrderNo;
+
     const newOrder = {
       id: `ord-${Date.now()}`,
-      orderNo: addOrderForm.orderNumber.trim() || `CTSO#${3954 + orders.length}`,
+      orderNo: finalOrderNo,
       owner: addOrderForm.orderOwner || 'Super Admin',
       ownerAvatarBg: 'bg-[#011635] text-white',
-      orderDate: addOrderForm.orderDate || '16-11-2026',
+      orderDate: addOrderForm.orderDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       details: addOrderForm.orderTitle.trim(),
       customer: addOrderForm.customerName,
       category: addOrderForm.type || 'Supply And Installation',
@@ -1086,37 +1095,42 @@ export default function SalesOrderView({
       products: addOrderForm.products || []
     };
 
-    const updatedList = [newOrder, ...orders];
-    setOrders(updatedList);
-    saveOrderToApi(newOrder)
-      .then(() => {
-        window.dispatchEvent(new Event('alzaydan_sales_sync'));
-        window.dispatchEvent(new Event('alzaydan_order_updated'));
-      })
-      .catch(() => toast.error('Failed to save sales order to database'));
-    toast.success(`Sales Order "${newOrder.orderNo}" created successfully!`);
-    setViewMode('list');
+    setIsSubmittingOrder(true);
+    try {
+      await saveOrderToApi(newOrder);
+      window.dispatchEvent(new Event('alzaydan_sales_sync'));
+      window.dispatchEvent(new Event('alzaydan_order_updated'));
 
-    // Reset and bump sequence
-    setAddOrderForm((prev) => ({
-      ...prev,
-      orderNumber: `CTSO#${3955 + orders.length}`,
-      orderTitle: '',
-      customerName: '',
-      pointOfContact: '',
-      contactPerson: '',
-      opportunityNumber: '',
-      commercialOfferNumber: 'None (Direct Order)',
-      leadNumber: '',
-      amount: '0.00',
-      discount: '0.00',
-      adjustment: '0.00',
-      comments: '',
-      orderTags: '',
-      lpoNumber: '',
-      reference: '',
-      products: []
-    }));
+      const updatedList = [newOrder, ...orders];
+      setOrders(updatedList);
+      toast.success(`Sales Order "${newOrder.orderNo}" saved to database!`);
+      setViewMode('list');
+
+      // Reset and bump sequence safely
+      setAddOrderForm((prev) => ({
+        ...prev,
+        orderNumber: getNextDocumentSequence(updatedList, 'CTSO#', 3954, ['orderNo', 'orderNumber']),
+        orderTitle: '',
+        customerName: '',
+        pointOfContact: '',
+        contactPerson: '',
+        opportunityNumber: '',
+        commercialOfferNumber: 'None (Direct Order)',
+        leadNumber: '',
+        amount: '0.00',
+        discount: '0.00',
+        adjustment: '0.00',
+        comments: '',
+        orderTags: '',
+        lpoNumber: '',
+        reference: '',
+        products: []
+      }));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save sales order to database');
+    } finally {
+      setIsSubmittingOrder(false);
+    }
   };
 
   const handleDelete = (id, no) => {
@@ -2370,9 +2384,10 @@ export default function SalesOrderView({
             <div className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
               <button
                 type="submit"
-                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs uppercase tracking-wider"
+                disabled={isSubmittingOrder}
+                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs uppercase tracking-wider"
               >
-                SUBMIT
+                {isSubmittingOrder ? 'SAVING...' : 'SUBMIT'}
               </button>
               <button
                 type="button"

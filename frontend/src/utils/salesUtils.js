@@ -50,3 +50,22 @@ export const normalizeOpportunity = (item) => {
     ownerAvatarBg
   };
 };
+
+/**
+ * Generate the next unique sequential document number from existing records (e.g. CTSQ#4341)
+ */
+export function getNextDocumentSequence(items, prefix, startNumber, numberFields = []) {
+  let maxNum = startNumber - 1;
+  (Array.isArray(items) ? items : []).forEach((item) => {
+    for (const field of numberFields) {
+      const val = item?.[field];
+      if (!val) continue;
+      const match = String(val).match(/\d+/);
+      if (match) {
+        const parsed = parseInt(match[0], 10);
+        if (parsed > maxNum) maxNum = parsed;
+      }
+    }
+  });
+  return `${prefix}${maxNum + 1}`;
+}

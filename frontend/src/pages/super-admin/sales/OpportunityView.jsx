@@ -1381,8 +1381,10 @@ export default function OpportunityView({
     setActiveActionId(null);
   };
 
-  const handleAddQuotationSubmit = (e) => {
+  const handleAddQuotationSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingOpp) return;
+
     const rawAmt = parseFloat(String(addQuotationForm.amount).replace(/,/g, '')) || 0;
     const disc = parseFloat(String(addQuotationForm.discount).replace(/,/g, '')) || 0;
     const net = Math.max(0, rawAmt - disc);
@@ -1391,7 +1393,7 @@ export default function OpportunityView({
     const totalVal = net + vatVal + adj;
 
     const newQuotation = {
-      id: Date.now(),
+      id: `quot-${Date.now()}`,
       quotationNo: addQuotationForm.quotationNumber,
       opportunityCode: quotationOppTarget?.code || '',
       owner: quotationOppTarget?.owner || defaultOwner,
@@ -1399,6 +1401,7 @@ export default function OpportunityView({
       date: addQuotationForm.quotationDate,
       opportunity: quotationOppTarget?.name || addQuotationForm.description || 'Enquiry',
       customer: quotationOppTarget?.customer || 'Commercial Client',
+      rawAmount: rawAmt,
       amount: `AED ${rawAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       vat: `AED ${vatVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       total: `AED ${totalVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
@@ -1407,29 +1410,32 @@ export default function OpportunityView({
       products: quotationOppTarget?.products || []
     };
 
-    saveQuotationToApi(newQuotation)
-      .then(() => {
-        window.dispatchEvent(new Event('alzaydan_quotation_updated'));
-        window.dispatchEvent(new Event('alzaydan_sales_sync'));
-      })
-      .catch(() => toast.error('Failed to save quotation to database'));
+    setIsSubmittingOpp(true);
+    try {
+      await saveQuotationToApi(newQuotation);
+      window.dispatchEvent(new Event('alzaydan_quotation_updated'));
+      window.dispatchEvent(new Event('alzaydan_sales_sync'));
 
-    if (addQuotationForm.updateOpportunityAmount && quotationOppTarget) {
-      setOpportunities((prev) =>
-        prev.map((o) => {
-          if (o.id === quotationOppTarget.id) {
-            const updatedOpp = { ...o, amount: newQuotation.total, quotationNo: addQuotationForm.quotationNumber };
-            saveOpportunityToApi(updatedOpp).catch(() => {});
-            return updatedOpp;
-          }
-          return o;
-        })
-      );
+      if (addQuotationForm.updateOpportunityAmount && quotationOppTarget) {
+        const updatedOpp = {
+          ...quotationOppTarget,
+          amount: newQuotation.total,
+          quotationNo: addQuotationForm.quotationNumber
+        };
+        await saveOpportunityToApi(updatedOpp).catch(() => {});
+        setOpportunities((prev) =>
+          prev.map((o) => (o.id === quotationOppTarget.id ? updatedOpp : o))
+        );
+      }
+
+      toast.success(`Quotation ${newQuotation.quotationNo} saved to database!`);
+      setViewMode('list');
+      setQuotationOppTarget(null);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save quotation to database');
+    } finally {
+      setIsSubmittingOpp(false);
     }
-
-    toast.success(`Quotation ${newQuotation.quotationNo} created successfully!`);
-    setViewMode('list');
-    setQuotationOppTarget(null);
   };
 
   const handleDelete = (id, name) => {
@@ -3254,9 +3260,10 @@ export default function OpportunityView({
               <div className="flex items-center gap-3">
                 <button
                   type="submit"
-                  className="px-6 py-2 rounded-xl bg-[#011635] hover:bg-[#07244a] text-white font-bold transition shadow-xs cursor-pointer text-xs"
+                  disabled={isSubmittingOpp}
+                  className="px-6 py-2 rounded-xl bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white font-bold transition shadow-xs cursor-pointer text-xs"
                 >
-                  Submit
+                  {isSubmittingOpp ? 'Submitting...' : 'Submit'}
                 </button>
                 <button
                   type="button"

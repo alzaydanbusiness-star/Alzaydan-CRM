@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
+import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
   fetchQuotationsFromApi,
@@ -55,6 +56,7 @@ export default function CommercialOfferView({
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
+  const [isSubmittingQuot, setIsSubmittingQuot] = useState(false);
 
   // Reactive sync tick across window events and cross-tab/view changes
   const [syncTick, setSyncTick] = useState(0);
@@ -168,17 +170,10 @@ export default function CommercialOfferView({
   }, [syncTick]);
 
   // Compute next available quotation sequence number so duplicates never occur
-  const nextQuotationNumber = useMemo(() => {
-    let maxNum = 4340;
-    quotations.forEach((q) => {
-      const match = (q.quotationNo || '').match(/\d+/);
-      if (match) {
-        const n = parseInt(match[0], 10);
-        if (n >= maxNum) maxNum = n + 1;
-      }
-    });
-    return `CTSQ#${maxNum}`;
-  }, [quotations]);
+  const nextQuotationNumber = useMemo(
+    () => getNextDocumentSequence(quotations, 'CTSQ#', 4341, ['quotationNo', 'quotationNumber']),
+    [quotations]
+  );
 
   // Combined live opportunities from Cloudflare D1 & props
   const availableOpportunities = useMemo(() => {
@@ -624,8 +619,9 @@ export default function CommercialOfferView({
   };
 
   // Create Quotation Handler (Image 3)
-  const handleAddQuotationSubmit = (e) => {
+  const handleAddQuotationSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingQuot) return;
     if (!addQuotationForm.opportunity || addQuotationForm.opportunity === 'Select Opportunity') {
       toast.error('Please select an Opportunity');
       return;
@@ -640,118 +636,105 @@ export default function CommercialOfferView({
     const cleanNo = (addQuotationForm.quotationNumber || '').trim() || nextQuotationNumber;
 
     if (editingQuotationId) {
-      setQuotations((prev) =>
-        deduplicateQuotations(
-          prev.map((q) => {
-            if (q.id === editingQuotationId) {
-              const updatedQuot = {
-                ...q,
-                quotationNo: cleanNo,
-                opportunity: addQuotationForm.opportunity,
-                opportunityCode: addQuotationForm.opportunityCode || q.opportunityCode,
-                customer: addQuotationForm.customer || q.customer,
-                owner: addQuotationForm.owner || q.owner || 'Super Admin',
-                rawAmount: rawAmt,
-                amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                type: addQuotationForm.quotationType,
-                date: addQuotationForm.quotationDate || q.date,
-                description: addQuotationForm.description || q.description,
-                products: addQuotationForm.products || q.products || []
-              };
-              saveQuotationToApi(updatedQuot)
-                .then(() => {
-                  window.dispatchEvent(new Event('alzaydan_quotation_updated'));
-                  window.dispatchEvent(new Event('alzaydan_sales_sync'));
-                })
-                .catch(() => toast.error('Failed to update quotation in database'));
-              return updatedQuot;
-            }
-            return q;
-          })
-        )
-      );
-      toast.success(`Quotation "${cleanNo}" updated successfully!`);
-      setEditingQuotationId(null);
-      setViewMode('list');
-      return;
-    }
-
-    // Check if quotation with same number already exists - update instead of creating duplicate
-    setQuotations((prev) => {
-      const existingIdx = prev.findIndex(
-        (q) => (q.quotationNo || '').trim().toLowerCase() === cleanNo.toLowerCase()
-      );
-      if (existingIdx !== -1) {
-        const updated = [...prev];
-        updated[existingIdx] = {
-          ...updated[existingIdx],
-          opportunity: addQuotationForm.opportunity,
-          opportunityCode: addQuotationForm.opportunityCode || updated[existingIdx].opportunityCode,
-          customer: addQuotationForm.customer || updated[existingIdx].customer,
-          owner: addQuotationForm.owner || updated[existingIdx].owner || 'Super Admin',
-          rawAmount: rawAmt,
-          amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-          vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-          total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-          type: addQuotationForm.quotationType,
-          date: addQuotationForm.quotationDate || updated[existingIdx].date,
-          description: addQuotationForm.description || updated[existingIdx].description,
-          products: addQuotationForm.products || updated[existingIdx].products || []
-        };
-        saveQuotationToApi(updated[existingIdx]).catch(() => {});
-        return deduplicateQuotations(updated);
-      }
-
-      const newQuotation = {
-        id: `quot-${Date.now()}`,
+      const existingQuot = quotations.find((q) => String(q.id) === String(editingQuotationId));
+      const updatedQuot = {
+        ...(existingQuot || {}),
+        id: editingQuotationId,
         quotationNo: cleanNo,
-        owner: addQuotationForm.owner || 'Super Admin',
-        ownerAvatarBg: 'bg-[#011635] text-white',
-        date: addQuotationForm.quotationDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
         opportunity: addQuotationForm.opportunity,
-        opportunityCode: addQuotationForm.opportunityCode || '',
-        customer: addQuotationForm.customer || '',
+        opportunityCode: addQuotationForm.opportunityCode || existingQuot?.opportunityCode || '',
+        customer: addQuotationForm.customer || existingQuot?.customer || '',
+        owner: addQuotationForm.owner || existingQuot?.owner || 'Super Admin',
         rawAmount: rawAmt,
+        subtotal: rawAmt,
         amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-        status: 'Pending',
         type: addQuotationForm.quotationType,
-        bizOpp: 'New Business',
-        productService: 'Commercial Technical Services',
-        products: addQuotationForm.products || [],
-        description: addQuotationForm.description || ''
+        date: addQuotationForm.quotationDate || existingQuot?.date || '',
+        description: addQuotationForm.description || existingQuot?.description || '',
+        products: addQuotationForm.products || existingQuot?.products || []
       };
 
-      const updatedList = deduplicateQuotations([newQuotation, ...prev]);
-      saveQuotationToApi(newQuotation)
-        .then(() => {
-          window.dispatchEvent(new Event('alzaydan_sales_sync'));
-          window.dispatchEvent(new Event('alzaydan_quotation_updated'));
-        })
-        .catch(() => toast.error('Failed to save quotation to database'));
-      return updatedList;
-    });
+      setIsSubmittingQuot(true);
+      try {
+        await saveQuotationToApi(updatedQuot);
+        window.dispatchEvent(new Event('alzaydan_quotation_updated'));
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+        setQuotations((prev) =>
+          deduplicateQuotations(
+            prev.map((q) => (String(q.id) === String(editingQuotationId) ? updatedQuot : q))
+          )
+        );
+        toast.success(`Quotation "${cleanNo}" updated in database!`);
+        setEditingQuotationId(null);
+        setViewMode('list');
+      } catch (err) {
+        toast.error(err?.message || 'Failed to update quotation in database');
+      } finally {
+        setIsSubmittingQuot(false);
+      }
+      return;
+    }
 
-    // Clear filter date range so user sees newly created proposal
-    setFilterDateRange('');
-    toast.success(`Quotation "${cleanNo}" created successfully!`);
-    setViewMode('list');
+    const existingIdx = quotations.findIndex(
+      (q) => (q.quotationNo || '').trim().toLowerCase() === cleanNo.toLowerCase()
+    );
+    const resolvedNo = existingIdx !== -1 ? nextQuotationNumber : cleanNo;
 
-    // Reset and bump quotation sequence
-    setAddQuotationForm((prev) => ({
-      ...prev,
-      quotationNumber: `CTSQ#${4341 + quotations.length}`,
-      opportunity: '',
-      customer: '',
-      amount: '0.00',
-      description: '',
-      discount: '0.00',
-      adjustment: '0.00',
-      fileName: ''
-    }));
+    const newQuotation = {
+      id: `quot-${Date.now()}`,
+      quotationNo: resolvedNo,
+      owner: addQuotationForm.owner || 'Super Admin',
+      ownerAvatarBg: 'bg-[#011635] text-white',
+      date: addQuotationForm.quotationDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      opportunity: addQuotationForm.opportunity,
+      opportunityCode: addQuotationForm.opportunityCode || '',
+      customer: addQuotationForm.customer || '',
+      rawAmount: rawAmt,
+      subtotal: rawAmt,
+      amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      status: 'Pending',
+      type: addQuotationForm.quotationType,
+      bizOpp: 'New Business',
+      productService: 'Commercial Technical Services',
+      products: addQuotationForm.products || [],
+      description: addQuotationForm.description || ''
+    };
+
+    setIsSubmittingQuot(true);
+    try {
+      await saveQuotationToApi(newQuotation);
+      window.dispatchEvent(new Event('alzaydan_sales_sync'));
+      window.dispatchEvent(new Event('alzaydan_quotation_updated'));
+
+      const nextList = deduplicateQuotations([newQuotation, ...quotations]);
+      setQuotations(nextList);
+
+      // Clear filter date range so user sees newly created proposal
+      setFilterDateRange('');
+      toast.success(`Quotation "${resolvedNo}" saved to database!`);
+      setViewMode('list');
+
+      // Reset and bump quotation sequence safely using max + 1
+      setAddQuotationForm((prev) => ({
+        ...prev,
+        quotationNumber: getNextDocumentSequence(nextList, 'CTSQ#', 4341, ['quotationNo', 'quotationNumber']),
+        opportunity: '',
+        customer: '',
+        amount: '0.00',
+        description: '',
+        discount: '0.00',
+        adjustment: '0.00',
+        fileName: ''
+      }));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save quotation to database');
+    } finally {
+      setIsSubmittingQuot(false);
+    }
   };
 
   const handleDelete = (id, no) => {
@@ -1280,9 +1263,10 @@ export default function CommercialOfferView({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
+                  disabled={isSubmittingQuot}
+                  className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
                 >
-                  Submit
+                  {isSubmittingQuot ? 'Saving...' : 'Submit'}
                 </button>
                 <button
                   type="button"

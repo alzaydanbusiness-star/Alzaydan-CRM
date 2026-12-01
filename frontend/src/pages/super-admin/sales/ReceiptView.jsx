@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
+import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
 import {
   fetchReceiptsFromApi,
@@ -63,6 +64,7 @@ export default function ReceiptView({
   const [selectedReceiptDetail, setSelectedReceiptDetail] = useState(null);
   const [activeActionId, setActiveActionId] = useState(null);
   const [editingReceiptId, setEditingReceiptId] = useState(null);
+  const [isSubmittingReceipt, setIsSubmittingReceipt] = useState(false);
   const [pdfPreviewModal, setPdfPreviewModal] = useState({ isOpen: false, data: null });
 
   const handleOpenPdfPreview = (rec) => {
@@ -328,8 +330,9 @@ export default function ReceiptView({
   const currentRows = filteredReceipts.slice(startIndex, endIndex);
 
   // Submit Handler for Add / Edit Receipt
-  const handleAddReceiptSubmit = (e) => {
+  const handleAddReceiptSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingReceipt) return;
     if (!addReceiptForm.customer || addReceiptForm.customer === 'Select Customer') {
       toast.error('Please select a Customer');
       return;
@@ -343,43 +346,54 @@ export default function ReceiptView({
     const cleanShipping = parseFloat(String(addReceiptForm.shippingCost || '0').replace(/,/g, '')) || 0;
 
     if (editingReceiptId) {
-      setReceipts((prev) =>
-        prev.map((r) => {
-          if (r.id === editingReceiptId) {
-            const updatedRec = {
-              ...r,
-              receiptNo: addReceiptForm.receiptNumber.trim() || r.receiptNo,
-              date: addReceiptForm.receiptDate || r.date,
-              customer: addReceiptForm.customer,
-              type: addReceiptForm.type || 'Cash',
-              tags: addReceiptForm.receiptTags || 'Settlement',
-              rawAmount: cleanAmount,
-              amount: `AED ${cleanAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              shippingCost: cleanShipping > 0 ? String(cleanShipping.toFixed(2)) : '0.00',
-              rawShipping: cleanShipping,
-              bankName: addReceiptForm.type === 'Cash' ? 'Cash Counter' : 'Emirates NBD',
-              invoiceRef: addReceiptForm.invoiceRef || r.invoiceRef || '',
-              notes: addReceiptForm.description || '',
-              products: addReceiptForm.products && addReceiptForm.products.length > 0 ? addReceiptForm.products : r.products
-            };
-            saveReceiptToApi(updatedRec)
-              .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
-              .catch(() => toast.error('Failed to update receipt in database'));
-            return updatedRec;
-          }
-          return r;
-        })
-      );
-      toast.success(`Payment Receipt "${addReceiptForm.receiptNumber}" updated successfully!`);
-      setEditingReceiptId(null);
-      setViewMode('list');
+      const existingRec = receipts.find((r) => String(r.id) === String(editingReceiptId));
+      const updatedRec = {
+        ...(existingRec || {}),
+        id: editingReceiptId,
+        receiptNo: addReceiptForm.receiptNumber.trim() || existingRec?.receiptNo || '',
+        date: addReceiptForm.receiptDate || existingRec?.date || '',
+        customer: addReceiptForm.customer,
+        type: addReceiptForm.type || 'Cash',
+        tags: addReceiptForm.receiptTags || 'Settlement',
+        rawAmount: cleanAmount,
+        amount: `AED ${cleanAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        shippingCost: cleanShipping > 0 ? String(cleanShipping.toFixed(2)) : '0.00',
+        rawShipping: cleanShipping,
+        bankName: addReceiptForm.type === 'Cash' ? 'Cash Counter' : 'Emirates NBD',
+        invoiceRef: addReceiptForm.invoiceRef || existingRec?.invoiceRef || '',
+        notes: addReceiptForm.description || '',
+        products:
+          addReceiptForm.products && addReceiptForm.products.length > 0
+            ? addReceiptForm.products
+            : existingRec?.products || []
+      };
+
+      setIsSubmittingReceipt(true);
+      try {
+        await saveReceiptToApi(updatedRec);
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+        setReceipts((prev) => prev.map((r) => (String(r.id) === String(editingReceiptId) ? updatedRec : r)));
+        toast.success(`Payment Receipt "${updatedRec.receiptNo}" updated in database!`);
+        setEditingReceiptId(null);
+        setViewMode('list');
+      } catch (err) {
+        toast.error(err?.message || 'Failed to update receipt in database');
+      } finally {
+        setIsSubmittingReceipt(false);
+      }
       return;
     }
+
+    const nextSeqNo = getNextDocumentSequence(receipts, 'CTRV#', 1235, ['receiptNo', 'receiptNumber']);
+    const typedRecNo = addReceiptForm.receiptNumber.trim();
+    const recNoExists =
+      typedRecNo && receipts.some((r) => String(r.receiptNo || '').trim().toLowerCase() === typedRecNo.toLowerCase());
+    const finalReceiptNo = !typedRecNo || recNoExists ? nextSeqNo : typedRecNo;
 
     const newId = `rec-${Date.now()}`;
     const newReceipt = {
       id: newId,
-      receiptNo: addReceiptForm.receiptNumber.trim() || `CTRV#${1235 + receipts.length}`,
+      receiptNo: finalReceiptNo,
       date: addReceiptForm.receiptDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       createdBy: availableUsers[0]?.name || 'Super Admin',
       customer: addReceiptForm.customer,
@@ -397,27 +411,34 @@ export default function ReceiptView({
       products: addReceiptForm.products || []
     };
 
-    const updatedList = [newReceipt, ...receipts];
-    setReceipts(updatedList);
-    toast.success(`Payment Receipt "${newReceipt.receiptNo}" issued successfully!`);
-    saveReceiptToApi(newReceipt)
-      .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
-      .catch(() => toast.error('Failed to save receipt to database'));
-    setViewMode('list');
+    setIsSubmittingReceipt(true);
+    try {
+      await saveReceiptToApi(newReceipt);
+      window.dispatchEvent(new Event('alzaydan_sales_sync'));
 
-    // Bump sequence for next time
-    setAddReceiptForm((prev) => ({
-      ...prev,
-      receiptNumber: `CTRV#${1236 + receipts.length}`,
-      customer: '',
-      receivedAmount: '',
-      shippingCost: '',
-      description: '',
-      receiptTags: '',
-      invoiceRef: '',
-      documentFileName: '',
-      products: []
-    }));
+      const updatedList = [newReceipt, ...receipts];
+      setReceipts(updatedList);
+      toast.success(`Payment Receipt "${newReceipt.receiptNo}" saved to database!`);
+      setViewMode('list');
+
+      // Bump sequence safely for next time
+      setAddReceiptForm((prev) => ({
+        ...prev,
+        receiptNumber: getNextDocumentSequence(updatedList, 'CTRV#', 1235, ['receiptNo', 'receiptNumber']),
+        customer: '',
+        receivedAmount: '',
+        shippingCost: '',
+        description: '',
+        receiptTags: '',
+        invoiceRef: '',
+        documentFileName: '',
+        products: []
+      }));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save receipt to database');
+    } finally {
+      setIsSubmittingReceipt(false);
+    }
   };
 
   const handleOpenEdit = (rec) => {
@@ -820,9 +841,10 @@ export default function ReceiptView({
             <div className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
               <button
                 type="submit"
-                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
+                disabled={isSubmittingReceipt}
+                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
               >
-                {editingReceiptId ? 'Update Receipt' : 'Submit'}
+                {isSubmittingReceipt ? 'Saving...' : editingReceiptId ? 'Update Receipt' : 'Submit'}
               </button>
               <button
                 type="button"
@@ -999,7 +1021,7 @@ export default function ReceiptView({
                 onClick={() => {
                   setEditingReceiptId(null);
                   setAddReceiptForm({
-                    receiptNumber: `CTRV#${1235 + receipts.length}`,
+                    receiptNumber: getNextDocumentSequence(receipts, 'CTRV#', 1235, ['receiptNo', 'receiptNumber']),
                     customer: '',
                     documentFileName: '',
                     receiptTags: '',
