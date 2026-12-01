@@ -3,11 +3,14 @@
  * 100% Database-First (Zero Mock Data)
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://alzaydan-crm.alzaydan-business.workers.dev';
+const PROD_API_URL = 'https://alzaydan-crm.alzaydan-business.workers.dev';
+const envApiUrl = (import.meta.env.VITE_API_URL || '').trim();
+const isLocalEnvUrl = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(envApiUrl);
+const API_BASE = envApiUrl && (!import.meta.env.PROD || !isLocalEnvUrl) ? envApiUrl : PROD_API_URL;
 
 async function apiFetch(endpoint, options = {}) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10000);
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
 
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, {

@@ -508,21 +508,38 @@ app.post('/api/users', async (c) => {
       return c.json({ error: 'Email is required' }, 400);
     }
 
-    const existing = await c.env.DB.prepare(
-      'SELECT * FROM users WHERE id = ? OR LOWER(email) = ? LIMIT 1'
-    ).bind(String(b.id || ''), cleanEmail).first();
+    const rawId = b.id !== undefined && b.id !== null ? String(b.id).trim() : '';
+    const existingById = rawId
+      ? await c.env.DB.prepare('SELECT * FROM users WHERE id = ? LIMIT 1').bind(rawId).first()
+      : null;
+    const existingByEmail = await c.env.DB.prepare(
+      'SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1'
+    ).bind(cleanEmail).first();
 
-    const id = existing ? existing.id : String(b.id || `usr-${Date.now()}`);
+    if (existingById && existingByEmail && existingByEmail.id !== existingById.id) {
+      return c.json({ error: 'Another user already uses this email address.' }, 409);
+    }
+    if (!existingById && existingByEmail && b.isNew) {
+      return c.json({ error: 'A user with this email address already exists.' }, 409);
+    }
+
+    const existing = existingById || existingByEmail || null;
+    const id = existing ? existing.id : (rawId || `usr-${Date.now()}`);
+
+    const rawPassword = b.password !== undefined && b.password !== null ? String(b.password).trim() : '';
     let passwordHash = existing ? existing.password_hash : '';
-    if (b.password && String(b.password).trim().length > 0) {
-      passwordHash = await hashPassword(String(b.password).trim());
+    if (rawPassword.length > 0) {
+      if (rawPassword.length < 4) {
+        return c.json({ error: 'Password must be at least 4 characters.' }, 400);
+      }
+      passwordHash = await hashPassword(rawPassword);
     } else if (!passwordHash) {
       // New user without explicit password must fail cleanly instead of guessing a bypass password
       return c.json({ error: 'Password is required when creating a new user' }, 400);
     }
 
     const mobile = b.phone || b.mobile || (b.mobileNumber ? `${b.mobilePrefix || '+971'} ${b.mobileNumber}` : '');
-    const username = b.username || cleanEmail.split('@')[0];
+    const username = String(b.username || cleanEmail.split('@')[0]).trim().toLowerCase();
     const roleTier = b.roleTier || b.role_tier || existing?.role_tier || 'staff';
     const role = b.role || b.crmProfile || b.designation || existing?.role || 'Sales Executive';
     const crmProfile = b.crmProfile || b.crm_profile || role;

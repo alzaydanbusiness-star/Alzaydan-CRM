@@ -11,8 +11,7 @@ import {
   Camera
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { saveUserToApi } from '../../../api/crmApi';
-import { getLoggedInUser } from '../../../utils/userDirectory';
+import { getLoggedInUser, compressImageDataUrl, updateStoredUser } from '../../../utils/userDirectory';
 
 function getActiveUserProfile() {
   const user = getLoggedInUser();
@@ -58,38 +57,35 @@ export default function Header({
   const notifRef = useRef(null);
   const fileInputRef = useRef(null);
 
-  const handleProfilePhotoChange = (e) => {
+  const handleProfilePhotoChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       toast.error('Please select a valid image file');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result;
-      if (dataUrl) {
-        const updated = {
-          ...currentUser,
-          image: dataUrl,
-          avatar: dataUrl,
-          isImage: true
-        };
+    try {
+      const dataUrl = await compressImageDataUrl(file);
+      const updated = {
+        ...currentUser,
+        image: dataUrl,
+        avatar: dataUrl,
+        isImage: true
+      };
+      if (updated.email || updated.id) {
+        const res = await updateStoredUser(updated);
+        setCurrentUser(res?.user || updated);
+      } else {
         setCurrentUser(updated);
-        try {
-          localStorage.setItem('alzaydan_current_user', JSON.stringify(updated));
-          if (updated.email || updated.id) {
-            saveUserToApi(updated).catch(() => {});
-          }
-        } catch (err) {
-          console.error('Failed to save profile photo', err);
-        }
+        localStorage.setItem('alzaydan_current_user', JSON.stringify(updated));
         window.dispatchEvent(new Event('alzaydan_user_updated'));
-        toast.success('Profile photo updated successfully!');
       }
-    };
-    reader.readAsDataURL(file);
+      toast.success('Profile photo updated successfully!');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save profile photo');
+    }
   };
 
   useEffect(() => {

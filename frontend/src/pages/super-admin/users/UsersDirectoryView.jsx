@@ -29,11 +29,12 @@ import {
   Receipt
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { fetchUsersFromApi, saveUserToApi } from '../../../api/crmApi';
 import {
   getStoredUsers,
   saveStoredUsers,
   addStoredUser,
+  updateStoredUser,
+  compressImageDataUrl,
   syncUsersFromD1,
   canManageUsers,
   isSalesExecutive,
@@ -468,9 +469,17 @@ export default function UsersDirectoryView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [activeActionId, setActiveActionId] = useState(null);
+  const [isSavingUser, setIsSavingUser] = useState(false);
 
   // Modals / Details
   const [selectedUserDetail, setSelectedUserDetail] = useState(null);
+  const [resetPasswordModal, setResetPasswordModal] = useState({
+    isOpen: false,
+    user: null,
+    newPassword: '',
+    confirmPassword: '',
+    showPassword: false
+  });
 
   const handleViewUserDetail = (user) => {
     setSelectedUserDetail(user);
@@ -954,8 +963,10 @@ export default function UsersDirectoryView() {
   const currentRows = filteredUsers.slice(startIndex, endIndex);
 
   // Add User Form Submission
-  const handleAddUserSubmit = (e) => {
+  const handleAddUserSubmit = async (e) => {
     e.preventDefault();
+    if (isSavingUser) return;
+
     if (!newUserForm.name.trim()) {
       toast.error('Please enter full name');
       return;
@@ -964,7 +975,8 @@ export default function UsersDirectoryView() {
       toast.error('Please enter work email address');
       return;
     }
-    if (!newUserForm.password || newUserForm.password.length < 6) {
+    const cleanPassword = (newUserForm.password || '').trim();
+    if (!cleanPassword || cleanPassword.length < 6) {
       toast.error('Password must be at least 6 characters');
       return;
     }
@@ -982,8 +994,8 @@ export default function UsersDirectoryView() {
       }
     }
 
-    // Generate unique timestamp ID so it NEVER collides with small integer IDs
-    const newId = Date.now();
+    const cleanEmail = newUserForm.email.trim().toLowerCase();
+    const newId = `usr-${Date.now()}`;
     const initial = newUserForm.name.trim().slice(0, 2).toUpperCase();
     const createdTier = getUserRoleTier(
       newUserForm.crmProfile,
@@ -994,11 +1006,11 @@ export default function UsersDirectoryView() {
     const created = {
       id: newId,
       name: newUserForm.name.trim(),
-      email: newUserForm.email.trim(),
-      username: newUserForm.email.trim().split('@')[0],
-      password: newUserForm.password, // Saved for RBAC separate login
+      email: cleanEmail,
+      username: cleanEmail.split('@')[0],
+      password: cleanPassword,
       role: newUserForm.crmProfile || newUserForm.designation || 'Sales Executive',
-      roleTier: createdTier, // 'manager' | 'team-lead' | 'staff'
+      roleTier: createdTier,
       crmProfile: newUserForm.crmProfile || 'Employee',
       organizationalPosition: newUserForm.organizationalPosition || '',
       designation: newUserForm.designation || 'Sales Executive',
@@ -1011,7 +1023,6 @@ export default function UsersDirectoryView() {
       avatarText: initial,
       isImage: Boolean(newUserForm.imagePreview),
       image: newUserForm.imagePreview || null,
-      avatar: newUserForm.imagePreview || null,
       phone: `${newUserForm.mobilePrefix} ${newUserForm.mobileNumber || '50 123 4567'}`,
       mobileNumber: newUserForm.mobileNumber,
       dob: newUserForm.dob || '',
@@ -1019,40 +1030,45 @@ export default function UsersDirectoryView() {
       joinDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-')
     };
 
-    // 1. Add user safely to Cloudflare D1 & state cache
-    const updatedUsers = addStoredUser(created);
-    setUsers(updatedUsers);
+    setIsSavingUser(true);
+    try {
+      const updatedUsers = await addStoredUser(created);
+      setUsers(updatedUsers);
+      toast.success(`User "${created.name}" created and saved to database!`);
+      setViewMode('list');
 
-    toast.success(`User "${created.name}" created and saved to database!`);
-    setViewMode('list');
-
-    setNewUserForm({
-      name: '',
-      email: '',
-      password: '',
-      showPassword: false,
-      imagePreview: null,
-      mobilePrefix: '+971',
-      mobileNumber: '',
-      dob: '',
-      organizationalPosition: '',
-      reportsTo: 'Team Lead',
-      crmProfile: 'Sales Executive',
-      department: '',
-      designation: 'Sales Executive',
-      permissionsExpanded: false,
-      permissions: {
-        leads: { view: true, create: true, edit: true, delete: false },
-        customers: { view: true, create: true, edit: true, delete: false },
-        quotations: { view: true, create: true, edit: true, delete: false },
-        salesOrders: { view: true, create: true, edit: true, delete: false },
-        taxInvoices: { view: true, create: true, edit: false, delete: false },
-        receipts: { view: true, create: true, edit: false, delete: false },
-        deliveryNotes: { view: true, create: true, edit: false, delete: false },
-        purchase: { view: false, create: false, edit: false, delete: false },
-        reports: { view: true, create: false, edit: false, delete: false }
-      }
-    });
+      setNewUserForm({
+        name: '',
+        email: '',
+        password: '',
+        showPassword: false,
+        imagePreview: null,
+        mobilePrefix: '+971',
+        mobileNumber: '',
+        dob: '',
+        organizationalPosition: '',
+        reportsTo: 'Team Lead',
+        crmProfile: 'Sales Executive',
+        department: '',
+        designation: 'Sales Executive',
+        permissionsExpanded: false,
+        permissions: {
+          leads: { view: true, create: true, edit: true, delete: false },
+          customers: { view: true, create: true, edit: true, delete: false },
+          quotations: { view: true, create: true, edit: true, delete: false },
+          salesOrders: { view: true, create: true, edit: true, delete: false },
+          taxInvoices: { view: true, create: true, edit: false, delete: false },
+          receipts: { view: true, create: true, edit: false, delete: false },
+          deliveryNotes: { view: true, create: true, edit: false, delete: false },
+          purchase: { view: false, create: false, edit: false, delete: false },
+          reports: { view: true, create: false, edit: false, delete: false }
+        }
+      });
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save user to Cloudflare D1');
+    } finally {
+      setIsSavingUser(false);
+    }
   };
 
   // Initialize and open Edit User full view matching Add User Layout
@@ -1151,37 +1167,42 @@ export default function UsersDirectoryView() {
     setSelectedUserDetail(user);
   };
 
-  const handleEditImageUpload = (e) => {
+  const handleEditImageUpload = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) {
-        toast.error('Please select an image file');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (uploadEvent) => {
-        const result = uploadEvent.target?.result;
-        if (result) {
-          setEditUserForm((prev) => ({
-            ...prev,
-            imagePreview: result
-          }));
-          toast.success(`Selected image: ${file.name}`);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
     e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please select an image file');
+      return;
+    }
+    try {
+      const compressed = await compressImageDataUrl(file);
+      setEditUserForm((prev) => ({
+        ...prev,
+        imagePreview: compressed
+      }));
+      toast.success(`Selected image: ${file.name}`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to process selected image');
+    }
   };
 
-  const handleEditUserSubmit = (e) => {
+  const handleEditUserSubmit = async (e) => {
     e.preventDefault();
+    if (isSavingUser) return;
+
     if (!editUserForm.name.trim()) {
       toast.error('Please enter full name');
       return;
     }
     if (!editUserForm.email.trim()) {
       toast.error('Please enter email address');
+      return;
+    }
+
+    const trimmedPassword = (editUserForm.password || '').trim();
+    if (trimmedPassword.length > 0 && trimmedPassword.length < 6) {
+      toast.error('New password must be at least 6 characters (or leave blank to keep existing password)');
       return;
     }
 
@@ -1241,96 +1262,108 @@ export default function UsersDirectoryView() {
         : 'Team Lead');
 
     const formattedMobile = formatUAEMobileNumber(rawMobile).formatted;
+    const cleanEmail = editUserForm.email.trim().toLowerCase();
+    const initial = editUserForm.name
+      .trim()
+      .split(' ')
+      .map((n) => n[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
 
+    const existingRecord = users.find((u) => String(u.id) === String(editUserForm.id));
+    const editedPayload = {
+      ...(existingRecord || {}),
+      id: editUserForm.id,
+      name: editUserForm.name.trim(),
+      email: cleanEmail,
+      username: cleanEmail.split('@')[0],
+      ...(trimmedPassword.length >= 6 ? { password: trimmedPassword } : {}),
+      role: targetProfile || targetDesig,
+      roleTier: editTierCalculated,
+      crmProfile: targetProfile,
+      organizationalPosition: targetPos,
+      department: targetDept,
+      designation: targetDesig,
+      reportsTo: targetReportsTo,
+      reportingManager: targetReportsTo,
+      phone: formattedMobile ? `+971 ${formattedMobile}` : (existingRecord?.phone || '+971 50 123 4567'),
+      mobileNumber: formattedMobile || existingRecord?.mobileNumber || '',
+      mobilePrefix: '+971',
+      dob: editUserForm.dob || existingRecord?.dob || '',
+      isImage: Boolean(editUserForm.imagePreview),
+      image: editUserForm.imagePreview || null,
+      avatarText: initial || 'U',
+      status: editUserForm.status || 'Active',
+      permissions: editUserForm.permissions
+    };
+    if (trimmedPassword.length === 0) {
+      delete editedPayload.password;
+    }
+
+    setIsSavingUser(true);
     try {
-      const updated = users.map((u) => {
-        const isMatch =
-          String(u.id) === String(editUserForm.id) ||
-          (u.email && u.email.toLowerCase().trim() === editUserForm.email.toLowerCase().trim());
-
-        if (isMatch) {
-          const initial = editUserForm.name
-            .trim()
-            .split(' ')
-            .map((n) => n[0])
-            .join('')
-            .slice(0, 2)
-            .toUpperCase();
-          return {
-            ...u,
-            name: editUserForm.name.trim(),
-            email: editUserForm.email.trim(),
-            username: editUserForm.email.trim().split('@')[0],
-            password: editUserForm.password && editUserForm.password.length >= 6 ? editUserForm.password : u.password,
-            role: targetProfile || targetDesig,
-            roleTier: editTierCalculated,
-            crmProfile: targetProfile,
-            organizationalPosition: targetPos,
-            department: targetDept,
-            designation: targetDesig,
-            reportsTo: targetReportsTo,
-            reportingManager: targetReportsTo,
-            phone: formattedMobile ? `+971 ${formattedMobile}` : (u.phone || '+971 50 123 4567'),
-            mobileNumber: formattedMobile || u.mobileNumber,
-            mobilePrefix: '+971',
-            dob: editUserForm.dob || u.dob,
-            isImage: Boolean(editUserForm.imagePreview),
-            image: editUserForm.imagePreview,
-            avatar: editUserForm.imagePreview,
-            avatarText: initial || 'U',
-            status: editUserForm.status || 'Active',
-            permissions: editUserForm.permissions
-          };
-        }
-        return u;
-      });
-
+      const { user: confirmedUser, users: updated } = await updateStoredUser(editedPayload);
       setUsers(updated);
-      saveStoredUsers(updated);
+      toast.success(`User "${confirmedUser.name}" updated in database!`);
 
-      const editedRecord = updated.find(
-        (u) =>
-          String(u.id) === String(editUserForm.id) ||
-          (u.email && u.email.toLowerCase().trim() === editUserForm.email.toLowerCase().trim())
-      );
-      if (editedRecord) {
-        saveUserToApi(editedRecord).catch((err) => console.error('Failed to update user in D1:', err));
-      }
-
-      toast.success(`User "${editUserForm.name}" updated successfully!`);
       if (selectedUserDetail) {
-        setSelectedUserDetail((prev) => ({
-          ...(prev || {}),
-          name: editUserForm.name.trim(),
-          email: editUserForm.email.trim(),
-          username: editUserForm.email.trim().split('@')[0],
-          role: targetProfile || targetDesig,
-          roleTier: editTierCalculated,
-          crmProfile: targetProfile,
-          organizationalPosition: targetPos,
-          department: targetDept,
-          designation: targetDesig,
-          reportsTo: targetReportsTo,
-          reportingManager: targetReportsTo,
-          phone: formattedMobile ? `+971 ${formattedMobile}` : (prev?.phone || '+971 50 123 4567'),
-          mobileNumber: formattedMobile || prev?.mobileNumber,
-          dob: editUserForm.dob || prev?.dob,
-          isImage: Boolean(editUserForm.imagePreview),
-          image: editUserForm.imagePreview,
-          avatar: editUserForm.imagePreview,
-          status: editUserForm.status || 'Active',
+        setSelectedUserDetail({
+          ...confirmedUser,
           permissions: editUserForm.permissions
-        }));
+        });
         setViewMode('detail');
       } else {
         setViewMode('list');
       }
     } catch (err) {
-      console.error('Failed to update user', err);
+      console.error('Failed to update user in D1:', err);
+      toast.error(err?.message || 'Failed to save changes to database. Please try again.');
+    } finally {
+      setIsSavingUser(false);
     }
   };
 
-  const handleDeleteUser = (id) => {
+  const handleResetPasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (isSavingUser || !resetPasswordModal.user) return;
+    const newPass = (resetPasswordModal.newPassword || '').trim();
+    const confirmPass = (resetPasswordModal.confirmPassword || '').trim();
+    if (newPass.length < 6) {
+      toast.error('New password must be at least 6 characters');
+      return;
+    }
+    if (newPass !== confirmPass) {
+      toast.error('Passwords do not match');
+      return;
+    }
+
+    setIsSavingUser(true);
+    try {
+      const { user: confirmedUser, users: updated } = await updateStoredUser({
+        ...resetPasswordModal.user,
+        password: newPass
+      });
+      setUsers(updated);
+      if (selectedUserDetail && String(selectedUserDetail.id) === String(confirmedUser.id)) {
+        setSelectedUserDetail(confirmedUser);
+      }
+      toast.success(`Password updated in database for "${confirmedUser.name}"!`);
+      setResetPasswordModal({
+        isOpen: false,
+        user: null,
+        newPassword: '',
+        confirmPassword: '',
+        showPassword: false
+      });
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update password in database');
+    } finally {
+      setIsSavingUser(false);
+    }
+  };
+
+  const handleDeleteUser = async (id) => {
     const target = users.find((u) => u.id === id);
     if (
       target &&
@@ -1343,33 +1376,34 @@ export default function UsersDirectoryView() {
       return;
     }
 
-    if (target) {
-      deleteStoredUser(target.id, target.email, target.name);
+    try {
+      if (target) {
+        const updated = await deleteStoredUser(target.id, target.email);
+        setUsers(updated);
+      } else {
+        const updated = users.filter((u) => u.id !== id);
+        setUsers(updated);
+        saveStoredUsers(updated);
+      }
+      setActiveActionId(null);
+      toast.success(`User "${target?.name || 'Account'}" permanently removed.`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to delete user from database');
     }
-    const updated = users.filter((u) => u.id !== id);
-    setUsers(updated);
-    saveStoredUsers(updated);
-    setActiveActionId(null);
-    toast.success(`User "${target?.name || 'Account'}" permanently removed.`);
   };
 
-  const handleToggleStatus = (id) => {
-    let toggledUser = null;
-    const updated = users.map((u) => {
-      if (u.id === id) {
-        const nextStatus = u.status === 'Active' ? 'Inactive' : 'Active';
-        toggledUser = { ...u, status: nextStatus };
-        toast.success(`User status changed to ${nextStatus}`);
-        return toggledUser;
-      }
-      return u;
-    });
-    setUsers(updated);
-    saveStoredUsers(updated);
-    if (toggledUser) {
-      saveUserToApi(toggledUser).catch(() => {});
+  const handleToggleStatus = async (id) => {
+    const target = users.find((u) => u.id === id);
+    if (!target) return;
+    const nextStatus = target.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      const { users: updated } = await updateStoredUser({ ...target, status: nextStatus });
+      setUsers(updated);
+      toast.success(`User status changed to ${nextStatus}`);
+      setActiveActionId(null);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update user status in database');
     }
-    setActiveActionId(null);
   };
 
   return (
@@ -1656,7 +1690,13 @@ export default function UsersDirectoryView() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  toast.info(`Password reset link sent to ${user.email}`);
+                                  setResetPasswordModal({
+                                    isOpen: true,
+                                    user,
+                                    newPassword: '',
+                                    confirmPassword: '',
+                                    showPassword: false
+                                  });
                                   setActiveActionId(null);
                                 }}
                                 className="w-full px-3.5 py-1.5 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
@@ -1892,27 +1932,24 @@ export default function UsersDirectoryView() {
                         type="file"
                         accept="image/*"
                         className="hidden"
-                        onChange={(e) => {
+                        onChange={async (e) => {
                           const file = e.target.files?.[0];
-                          if (file) {
-                            if (!file.type.startsWith('image/')) {
-                              toast.error('Please select an image file');
-                              return;
-                            }
-                            const reader = new FileReader();
-                            reader.onload = (uploadEvent) => {
-                              const result = uploadEvent.target?.result;
-                              if (result) {
-                                setNewUserForm((prev) => ({
-                                  ...prev,
-                                  imagePreview: result
-                                }));
-                                toast.success(`Selected image: ${file.name}`);
-                              }
-                            };
-                            reader.readAsDataURL(file);
-                          }
                           e.target.value = '';
+                          if (!file) return;
+                          if (!file.type.startsWith('image/')) {
+                            toast.error('Please select an image file');
+                            return;
+                          }
+                          try {
+                            const compressed = await compressImageDataUrl(file);
+                            setNewUserForm((prev) => ({
+                              ...prev,
+                              imagePreview: compressed
+                            }));
+                            toast.success(`Selected image: ${file.name}`);
+                          } catch (err) {
+                            toast.error(err?.message || 'Failed to process selected image');
+                          }
                         }}
                       />
                     </label>
@@ -2344,9 +2381,10 @@ export default function UsersDirectoryView() {
               </button>
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-[#063056] hover:bg-[#021f3f] text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-sm hover:shadow transition-all cursor-pointer"
+                disabled={isSavingUser}
+                className="px-6 py-2.5 bg-[#063056] hover:bg-[#021f3f] disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-sm hover:shadow transition-all cursor-pointer"
               >
-                Submit
+                {isSavingUser ? 'Saving...' : 'Submit'}
               </button>
             </div>
           </form>
@@ -2926,9 +2964,10 @@ export default function UsersDirectoryView() {
               </button>
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-[#063056] hover:bg-[#021f3f] text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-sm hover:shadow transition-all cursor-pointer"
+                disabled={isSavingUser}
+                className="px-6 py-2.5 bg-[#063056] hover:bg-[#021f3f] disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-sm hover:shadow transition-all cursor-pointer"
               >
-                Update User
+                {isSavingUser ? 'Updating...' : 'Update User'}
               </button>
             </div>
           </form>
@@ -3369,6 +3408,118 @@ export default function UsersDirectoryView() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* 5. REAL LIVE RESET PASSWORD MODAL                              */}
+      {/* ============================================================== */}
+      {resetPasswordModal.isOpen && resetPasswordModal.user && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+                  <KeyRound className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Reset User Password</h3>
+                  <p className="text-[11px] text-slate-500">
+                    {resetPasswordModal.user.name} ({resetPasswordModal.user.email})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setResetPasswordModal({
+                    isOpen: false,
+                    user: null,
+                    newPassword: '',
+                    confirmPassword: '',
+                    showPassword: false
+                  })
+                }
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleResetPasswordSubmit} className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  New Password <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <input
+                    type={resetPasswordModal.showPassword ? 'text' : 'password'}
+                    value={resetPasswordModal.newPassword}
+                    onChange={(e) =>
+                      setResetPasswordModal((prev) => ({ ...prev, newPassword: e.target.value }))
+                    }
+                    placeholder="Enter new password (min 6 characters)"
+                    className="w-full h-9 pl-3 pr-10 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-hidden focus:border-blue-500"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setResetPasswordModal((prev) => ({ ...prev, showPassword: !prev.showPassword }))
+                    }
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {resetPasswordModal.showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Confirm New Password <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type={resetPasswordModal.showPassword ? 'text' : 'password'}
+                  value={resetPasswordModal.confirmPassword}
+                  onChange={(e) =>
+                    setResetPasswordModal((prev) => ({ ...prev, confirmPassword: e.target.value }))
+                  }
+                  placeholder="Re-enter new password"
+                  className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-hidden focus:border-blue-500"
+                  required
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setResetPasswordModal({
+                      isOpen: false,
+                      user: null,
+                      newPassword: '',
+                      confirmPassword: '',
+                      showPassword: false
+                    })
+                  }
+                  className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingUser}
+                  className="px-4 py-2 bg-[#063056] hover:bg-[#021f3f] disabled:opacity-60 text-white text-xs font-bold rounded-lg cursor-pointer"
+                >
+                  {isSavingUser ? 'Saving...' : 'Update Password'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

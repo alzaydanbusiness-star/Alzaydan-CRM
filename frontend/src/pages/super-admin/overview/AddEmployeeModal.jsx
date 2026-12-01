@@ -27,10 +27,13 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
   const [target, setTarget] = useState('$450,000');
   const [phone, setPhone] = useState('');
 
+  const [isSaving, setIsSaving] = useState(false);
+
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSaving) return;
 
     if (!name.trim()) {
       toast.error('Please enter employee full name');
@@ -40,8 +43,8 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
       toast.error('Please enter employee email address');
       return;
     }
-    if (!password.trim() || password.trim().length < 4) {
-      toast.error('Please set a password (at least 4 characters)');
+    if (!password.trim() || password.trim().length < 6) {
+      toast.error('Please set a password (at least 6 characters)');
       return;
     }
 
@@ -72,20 +75,27 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
       status: 'Active'
     };
 
-    addStoredUser(newEmployee);
-    onAddEmployee(newEmployee);
-    toast.success(`Employee "${newEmployee.name}" saved to database!`);
+    setIsSaving(true);
+    try {
+      await addStoredUser(newEmployee);
+      onAddEmployee?.(newEmployee);
+      toast.success(`Employee "${newEmployee.name}" saved to database!`);
 
-    // Reset Form
-    setName('');
-    setEmail('');
-    setPassword('');
-    setPosition('Senior Sales Executive');
-    setDepartment('Sales Team');
-    setRoleTier('Sales Executive');
-    setTarget('$450,000');
-    setPhone('');
-    onClose();
+      // Reset Form
+      setName('');
+      setEmail('');
+      setPassword('');
+      setPosition('Senior Sales Executive');
+      setDepartment('Sales Team');
+      setRoleTier('Sales Executive');
+      setTarget('$450,000');
+      setPhone('');
+      onClose();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save employee to database');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -300,10 +310,11 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-[#063056] text-white hover:bg-[#083E6E] shadow-sm transition-all cursor-pointer"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-[#063056] text-white hover:bg-[#083E6E] disabled:opacity-60 shadow-sm transition-all cursor-pointer"
             >
               <UserPlus className="w-4 h-4" />
-              <span>Create Employee Account</span>
+              <span>{isSaving ? 'Saving to Database...' : 'Create Employee Account'}</span>
             </button>
           </div>
         </form>

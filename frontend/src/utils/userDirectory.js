@@ -6,14 +6,70 @@ export const CANONICAL_SYSTEM_USERS = [];
 
 let memoryUsersCache = [];
 
+function stripSensitiveFields(user) {
+  if (!user || typeof user !== 'object') return user;
+  const { password: _pw, ...safe } = user;
+  return safe;
+}
+
+/**
+ * Resize and compress an uploaded profile image so it stays compact for D1 storage
+ */
+export function compressImageDataUrl(file, maxSize = 420, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    if (!file || !String(file.type || '').startsWith('image/')) {
+      reject(new Error('Please select a valid image file'));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.onload = (event) => {
+      const rawDataUrl = event.target?.result;
+      if (!rawDataUrl || typeof rawDataUrl !== 'string') {
+        reject(new Error('Invalid image file'));
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => reject(new Error('Failed to decode image file'));
+      img.onload = () => {
+        try {
+          const width = img.naturalWidth || img.width || maxSize;
+          const height = img.naturalHeight || img.height || maxSize;
+          const scale = Math.min(1, maxSize / Math.max(width, height));
+          const targetW = Math.max(1, Math.round(width * scale));
+          const targetH = Math.max(1, Math.round(height * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(rawDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed.length < rawDataUrl.length ? compressed : rawDataUrl);
+        } catch {
+          resolve(rawDataUrl);
+        }
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function getDeletedUserIdentifiers() {
   return [];
 }
 
-export function deleteStoredUser(id, email) {
+export async function deleteStoredUser(id, email) {
   const target = id || email;
   if (target) {
-    deleteUserFromApi(target).catch((err) => console.error('Failed to delete user from D1:', err));
+    await deleteUserFromApi(target);
   }
   const emailClean = email ? String(email).toLowerCase().trim() : null;
   const idMatch = id !== undefined && id !== null ? String(id) : null;
@@ -22,7 +78,8 @@ export function deleteStoredUser(id, email) {
     if (emailClean && (u.email || '').toLowerCase().trim() === emailClean) return false;
     return true;
   });
-  window.dispatchEvent(new Event('alzaydan_user_updated'));
+  saveStoredUsers(memoryUsersCache);
+  return memoryUsersCache;
 }
 
 export function unDeleteUser() {
@@ -34,27 +91,28 @@ export function unDeleteUser() {
  */
 export function saveStoredUsers(users) {
   if (!Array.isArray(users)) return;
-  memoryUsersCache = users;
+  const sanitizedUsers = users.map(stripSensitiveFields);
+  memoryUsersCache = sanitizedUsers;
 
   try {
     const rawCurrent = localStorage.getItem('alzaydan_current_user');
     if (rawCurrent) {
       const storedCurrent = JSON.parse(rawCurrent);
       const currentEmail = (storedCurrent?.email || '').toLowerCase().trim();
-      const matched = users.find(
+      const matched = sanitizedUsers.find(
         (u) =>
-          (u.email && u.email.toLowerCase().trim() === currentEmail) ||
-          (storedCurrent?.id && String(u.id) === String(storedCurrent.id))
+          (storedCurrent?.id && String(u.id) === String(storedCurrent.id)) ||
+          (u.email && u.email.toLowerCase().trim() === currentEmail)
       );
 
       if (matched) {
-        const updatedCurrent = {
+        const updatedCurrent = stripSensitiveFields({
           ...storedCurrent,
           ...matched,
           image: matched.image || matched.avatar || storedCurrent.image || null,
           avatar: matched.avatar || matched.image || storedCurrent.avatar || null,
           isImage: Boolean(matched.image || matched.avatar || storedCurrent.image)
-        };
+        });
         localStorage.setItem('alzaydan_current_user', JSON.stringify(updatedCurrent));
       }
     }
@@ -70,27 +128,58 @@ export async function syncUsersFromD1() {
   const apiUsers = await fetchUsersFromApi();
   if (Array.isArray(apiUsers)) {
     saveStoredUsers(apiUsers);
-    return apiUsers;
+    return memoryUsersCache;
   }
   return memoryUsersCache;
 }
 
 /**
- * Add or update a user in D1 and update local session cache
+ * Add a new user directly in D1 (awaits confirmation) and update local session cache
  */
-export function addStoredUser(newUser) {
+export async function addStoredUser(newUser) {
   if (!newUser || !newUser.name) return memoryUsersCache;
-  const cleanEmail = (newUser.email || '').toLowerCase().trim();
+  const payload = { ...newUser, isNew: true };
+  delete payload.avatar;
+  const res = await saveUserToApi(payload);
+  const confirmed = stripSensitiveFields(res?.user ? { ...newUser, ...res.user } : newUser);
+
+  const cleanEmail = (confirmed.email || '').toLowerCase().trim();
   const filtered = memoryUsersCache.filter((u) => {
-    if (String(u.id) === String(newUser.id)) return false;
+    if (String(u.id) === String(confirmed.id)) return false;
     if (cleanEmail && (u.email || '').toLowerCase().trim() === cleanEmail) return false;
     return true;
   });
 
-  const updated = [newUser, ...filtered];
+  const updated = [confirmed, ...filtered];
   saveStoredUsers(updated);
-  saveUserToApi(newUser).catch((err) => console.error('Failed to save user to D1:', err));
   return updated;
+}
+
+/**
+ * Update an existing user directly in D1 (awaits confirmation) and sync session cache
+ */
+export async function updateStoredUser(userPayload) {
+  if (!userPayload || !userPayload.email) {
+    throw new Error('Email is required to update user');
+  }
+  const apiPayload = { ...userPayload };
+  delete apiPayload.avatar;
+
+  const res = await saveUserToApi(apiPayload);
+  const confirmed = stripSensitiveFields(res?.user ? { ...userPayload, ...res.user } : userPayload);
+  const cleanEmail = (confirmed.email || '').toLowerCase().trim();
+
+  const updated = memoryUsersCache.some((u) => String(u.id) === String(confirmed.id))
+    ? memoryUsersCache.map((u) => (String(u.id) === String(confirmed.id) ? confirmed : u))
+    : [
+        confirmed,
+        ...memoryUsersCache.filter(
+          (u) => !(cleanEmail && (u.email || '').toLowerCase().trim() === cleanEmail)
+        )
+      ];
+
+  saveStoredUsers(updated);
+  return { user: confirmed, users: updated };
 }
 
 /**
