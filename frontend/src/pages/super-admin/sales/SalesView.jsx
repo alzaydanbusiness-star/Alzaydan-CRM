@@ -12,64 +12,35 @@ import CommercialOfferView from './CommercialOfferView';
 import SalesOrderView from './SalesOrderView';
 import TaxInvoiceView from './TaxInvoiceView';
 import ReceiptView from './ReceiptView';
-import {
-  fetchQuotationsFromApi,
-  fetchOrdersFromApi,
-  fetchInvoicesFromApi,
-  fetchReceiptsFromApi
-} from '../../../api/crmApi';
 
 export default function SalesView({
   transactions = [],
   _setTransactions = () => {},
   opportunities = [],
   setOpportunities = () => {},
+  quotations = [],
+  setQuotations = null,
+  orders = [],
+  setOrders = null,
+  invoices = [],
+  setInvoices = null,
+  receipts = [],
+  setReceipts = null,
   employees = [],
   customers = [],
   leads = [],
   activeSubTab = 'Opportunity',
-  setActiveSubTab
+  setActiveSubTab,
+  navResetNonce = 0
 }) {
-  // Subtab counts synced directly with Cloudflare D1 (Zero Mock Counts)
-  const [counts, setCounts] = React.useState({
-    quotations: 0,
-    orders: 0,
-    invoices: 0,
-    receipts: 0
-  });
-
-  React.useEffect(() => {
-    const refreshCounts = () => {
-      Promise.all([
-        fetchQuotationsFromApi().catch(() => []),
-        fetchOrdersFromApi().catch(() => []),
-        fetchInvoicesFromApi().catch(() => []),
-        fetchReceiptsFromApi().catch(() => [])
-      ]).then(([quots, ords, invs, recs]) => {
-        setCounts({
-          quotations: Array.isArray(quots) ? quots.length : 0,
-          orders: Array.isArray(ords) ? ords.length : 0,
-          invoices: Array.isArray(invs) ? invs.length : 0,
-          receipts: Array.isArray(recs) ? recs.length : 0
-        });
-      });
-    };
-    refreshCounts();
-    window.addEventListener('alzaydan_sales_sync', refreshCounts);
-    window.addEventListener('alzaydan_quotation_updated', refreshCounts);
-    window.addEventListener('alzaydan_order_updated', refreshCounts);
-    return () => {
-      window.removeEventListener('alzaydan_sales_sync', refreshCounts);
-      window.removeEventListener('alzaydan_quotation_updated', refreshCounts);
-      window.removeEventListener('alzaydan_order_updated', refreshCounts);
-    };
-  }, []);
+  const [localResetNonce, setLocalResetNonce] = React.useState(0);
+  const resetKey = navResetNonce + localResetNonce;
 
   const countOpp = opportunities.length;
-  const countCommercialOffers = counts.quotations;
-  const countSalesOrders = counts.orders;
-  const countTaxInvoices = counts.invoices;
-  const countReceipts = counts.receipts;
+  const countCommercialOffers = quotations.length;
+  const countSalesOrders = orders.length;
+  const countTaxInvoices = invoices.length;
+  const countReceipts = receipts.length;
 
   const salesTabs = [
     { id: 'Opportunity', label: 'Opportunity', count: countOpp, icon: KeyRound },
@@ -98,7 +69,11 @@ export default function SalesView({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveSubTab(tab.id)}
+                onClick={() => {
+                  setActiveSubTab(tab.id);
+                  setLocalResetNonce((n) => n + 1);
+                  window.scrollTo({ top: 0, behavior: 'auto' });
+                }}
                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
                   isActive
                     ? 'bg-[#011635] text-white shadow-xs'
@@ -136,6 +111,7 @@ export default function SalesView({
           leads={leads}
           opportunities={opportunities}
           setOpportunities={setOpportunities}
+          resetKey={resetKey}
         />
       )}
 
@@ -148,7 +124,10 @@ export default function SalesView({
           customers={customers}
           opportunities={opportunities}
           leads={leads}
+          quotations={quotations}
+          setQuotations={setQuotations}
           onNavigateOpportunity={() => setActiveSubTab('Opportunity')}
+          resetKey={resetKey}
         />
       )}
 
@@ -160,7 +139,11 @@ export default function SalesView({
           employees={employees}
           customers={customers}
           opportunities={opportunities}
+          quotations={quotations}
           leads={leads}
+          orders={orders}
+          setOrders={setOrders}
+          resetKey={resetKey}
         />
       )}
 
@@ -172,6 +155,11 @@ export default function SalesView({
           employees={employees}
           customers={customers}
           opportunities={opportunities}
+          quotations={quotations}
+          orders={orders}
+          invoices={invoices}
+          setInvoices={setInvoices}
+          resetKey={resetKey}
         />
       )}
 
@@ -179,7 +167,17 @@ export default function SalesView({
       {/* 5. RECEIPT UI (Matching Reference Image 2 Exactly)             */}
       {/* ============================================================== */}
       {activeSubTab === 'Receipt' && (
-        <ReceiptView employees={employees} customers={customers} />
+        <ReceiptView
+          employees={employees}
+          customers={customers}
+          opportunities={opportunities}
+          quotations={quotations}
+          orders={orders}
+          invoices={invoices}
+          receipts={receipts}
+          setReceipts={setReceipts}
+          resetKey={resetKey}
+        />
       )}
     </div>
   );

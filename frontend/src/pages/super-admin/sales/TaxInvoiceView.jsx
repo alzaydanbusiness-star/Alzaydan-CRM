@@ -44,11 +44,26 @@ import {
 export default function TaxInvoiceView({
   employees = [],
   customers = [],
-  opportunities = []
+  opportunities = [],
+  quotations = [],
+  orders = [],
+  invoices: propInvoices,
+  setInvoices: propSetInvoices,
+  resetKey = 0
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
   const [isSubmittingInvoice, setIsSubmittingInvoice] = useState(false);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedInvoiceDetail(null);
+    setEditingInvoiceId(null);
+  }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [viewMode, resetKey]);
 
   // Sub-ribbon tab (Image 2: [📄 Invoice] [📋 Payment Followup])
   const [subTab, setSubTab] = useState('Invoice'); // 'Invoice' | 'Payment Followup'
@@ -156,10 +171,10 @@ export default function TaxInvoiceView({
     return names.length > 0 ? names : ['MUHAMMED RISWAN', 'Super Admin'];
   }, [availableUsers]);
 
-  const [apiOpportunities, setApiOpportunities] = useState([]);
-  const [apiQuotations, setApiQuotations] = useState([]);
-  const [apiOrders, setApiOrders] = useState([]);
-  const [apiCustomers, setApiCustomers] = useState([]);
+  const [apiOpportunities, setApiOpportunities] = useState(() => (Array.isArray(opportunities) ? opportunities : []));
+  const [apiQuotations, setApiQuotations] = useState(() => (Array.isArray(quotations) ? quotations : []));
+  const [apiOrders, setApiOrders] = useState(() => (Array.isArray(orders) ? orders : []));
+  const [apiCustomers, setApiCustomers] = useState(() => (Array.isArray(customers) ? customers : []));
 
   useEffect(() => {
     fetchOpportunitiesFromApi().then((d) => Array.isArray(d) && setApiOpportunities(d)).catch(() => {});
@@ -247,8 +262,14 @@ export default function TaxInvoiceView({
     return list;
   }, [availableOrders, availableQuotations, availableOpportunities]);
 
-  // Live Tax Invoices (Database-First from Cloudflare D1, Zero Mock Data)
-  const [invoices, setInvoices] = useState([]);
+  // Live Tax Invoices (Initialized immediately from Dashboard cache + synced with Cloudflare D1)
+  const [invoices, setInvoices] = useState(() => (Array.isArray(propInvoices) && propInvoices.length > 0 ? propInvoices : []));
+
+  useEffect(() => {
+    if (typeof propSetInvoices === 'function') {
+      propSetInvoices(invoices);
+    }
+  }, [invoices, propSetInvoices]);
 
   // Sync from Cloudflare D1 on mount (Single Source of Truth)
   useEffect(() => {

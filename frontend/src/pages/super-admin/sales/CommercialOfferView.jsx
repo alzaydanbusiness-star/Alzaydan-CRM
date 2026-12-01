@@ -52,11 +52,24 @@ export default function CommercialOfferView({
   employees = [],
   customers = [],
   opportunities = [],
-  onNavigateOpportunity
+  quotations: propQuotations,
+  setQuotations: propSetQuotations,
+  onNavigateOpportunity,
+  resetKey = 0
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
   const [isSubmittingQuot, setIsSubmittingQuot] = useState(false);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedOfferDetail(null);
+    setEditingQuotationId(null);
+  }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [viewMode, resetKey]);
 
   // Reactive sync tick across window events and cross-tab/view changes
   const [syncTick, setSyncTick] = useState(0);
@@ -148,9 +161,19 @@ export default function CommercialOfferView({
     return list;
   }, [opportunities]);
 
-  // Live Quotations Records (Database-First from Cloudflare D1, Zero Mock Data)
-  const [quotations, setQuotations] = useState([]);
-  const [apiOpportunities, setApiOpportunities] = useState([]);
+  // Live Quotations Records (Initialized immediately from Dashboard cache + synced with Cloudflare D1)
+  const [quotations, setQuotations] = useState(() =>
+    Array.isArray(propQuotations) && propQuotations.length > 0 ? deduplicateQuotations(propQuotations) : []
+  );
+  const [apiOpportunities, setApiOpportunities] = useState(() =>
+    Array.isArray(opportunities) ? opportunities : []
+  );
+
+  useEffect(() => {
+    if (typeof propSetQuotations === 'function') {
+      propSetQuotations(quotations);
+    }
+  }, [quotations, propSetQuotations]);
 
   useEffect(() => {
     fetchQuotationsFromApi()

@@ -45,10 +45,27 @@ import {
 
 export default function ReceiptView({
   employees = [],
-  customers = []
+  customers = [],
+  opportunities = [],
+  quotations = [],
+  orders = [],
+  invoices = [],
+  receipts: propReceipts,
+  setReceipts: propSetReceipts,
+  resetKey = 0
 }) {
   // Mode: 'list' (Receipt Table Registry) | 'create' (Add/Edit Form) | 'view' (Full-Page Document View)
   const [viewMode, setViewMode] = useState('list');
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedReceiptDetail(null);
+    setEditingReceiptId(null);
+  }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [viewMode, resetKey]);
 
   // Filter States
   const [filterCreatedBy, setFilterCreatedBy] = useState('All');
@@ -120,11 +137,11 @@ export default function ReceiptView({
     return names.length > 0 ? names : ['MUHAMMED RISWAN', 'Super Admin'];
   }, [availableUsers]);
 
-  const [apiInvoices, setApiInvoices] = useState([]);
-  const [apiOrders, setApiOrders] = useState([]);
-  const [apiQuotations, setApiQuotations] = useState([]);
-  const [apiOpportunities, setApiOpportunities] = useState([]);
-  const [apiCustomers, setApiCustomers] = useState([]);
+  const [apiInvoices, setApiInvoices] = useState(() => (Array.isArray(invoices) ? invoices : []));
+  const [apiOrders, setApiOrders] = useState(() => (Array.isArray(orders) ? orders : []));
+  const [apiQuotations, setApiQuotations] = useState(() => (Array.isArray(quotations) ? quotations : []));
+  const [apiOpportunities, setApiOpportunities] = useState(() => (Array.isArray(opportunities) ? opportunities : []));
+  const [apiCustomers, setApiCustomers] = useState(() => (Array.isArray(customers) ? customers : []));
 
   useEffect(() => {
     fetchInvoicesFromApi().then((d) => Array.isArray(d) && setApiInvoices(d)).catch(() => {});
@@ -162,8 +179,14 @@ export default function ReceiptView({
     return list;
   }, [customers, apiCustomers, availableInvoices, availableOrders, availableQuotations, availableOpportunities]);
 
-  // Live Receipts (Database-First from Cloudflare D1, Zero Mock Data)
-  const [receipts, setReceipts] = useState([]);
+  // Live Receipts (Initialized immediately from Dashboard cache + synced with Cloudflare D1)
+  const [receipts, setReceipts] = useState(() => (Array.isArray(propReceipts) && propReceipts.length > 0 ? propReceipts : []));
+
+  useEffect(() => {
+    if (typeof propSetReceipts === 'function') {
+      propSetReceipts(receipts);
+    }
+  }, [receipts, propSetReceipts]);
 
   // Sync from Cloudflare D1 on mount (Single Source of Truth)
   useEffect(() => {

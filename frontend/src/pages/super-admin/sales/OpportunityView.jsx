@@ -45,7 +45,8 @@ export default function OpportunityView({
   customers = [],
   leads = [],
   opportunities: propOpportunities,
-  setOpportunities: propSetOpportunities
+  setOpportunities: propSetOpportunities,
+  resetKey = 0
 }) {
   // Top Status Pill
   const [activePill, setActivePill] = useState('Open'); // 'All' | 'Unread' | 'Open' | 'Today' | 'Overdue' | 'Upcoming' | 'Lost' | 'Order' | 'Overview'
@@ -199,6 +200,17 @@ export default function OpportunityView({
 
   // Modals & View Mode
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'create' | 'view' | 'create-quotation'
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setViewTargetOpp(null);
+    setEditingOppId(null);
+    setQuotationOppTarget(null);
+  }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [viewMode, resetKey]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);

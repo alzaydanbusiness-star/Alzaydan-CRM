@@ -29,7 +29,8 @@ export default function Sidebar({
   salesSubTab = 'Opportunity',
   setSalesSubTab,
   customerSubTab = 'Customer',
-  setCustomerSubTab
+  setCustomerSubTab,
+  onTriggerNavReset
 }) {
   // Dropdown state: open only when clicking or navigating to Customer/Sales, collapsed on Dashboard & others
   const [userToggledNav, setUserToggledNav] = useState(null);
@@ -164,6 +165,7 @@ export default function Sidebar({
     } else {
       setUserToggledNav('none');
       setSidebarOpen(false);
+      onTriggerNavReset?.();
     }
   };
 
@@ -279,6 +281,7 @@ export default function Sidebar({
                               if (sub.subTab && item.tab === 'Customers' && setCustomerSubTab) {
                                 setCustomerSubTab(sub.subTab);
                               }
+                              onTriggerNavReset?.();
                               setSidebarOpen(false);
                             }}
                             className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition cursor-pointer ${

@@ -39,11 +39,25 @@ export default function SalesOrderView({
   employees = [],
   customers = [],
   opportunities = [],
-  leads = []
+  quotations = [],
+  leads = [],
+  orders: propOrders,
+  setOrders: propSetOrders,
+  resetKey = 0
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedOrderDetail(null);
+    setEditingOrderId(null);
+  }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [viewMode, resetKey]);
 
   // Top category tab (Image 2)
   const [activeCategory, setActiveCategory] = useState('All');
@@ -150,11 +164,17 @@ export default function SalesOrderView({
     return list;
   }, [opportunities]);
 
-  // Live Sales Order Data Store (Database-First from Cloudflare D1, Zero Mock Data)
-  const [orders, setOrders] = useState([]);
-  const [apiOpportunities, setApiOpportunities] = useState([]);
-  const [apiQuotations, setApiQuotations] = useState([]);
-  const [apiLeads, setApiLeads] = useState([]);
+  // Live Sales Order Data Store (Initialized immediately from Dashboard cache + synced with Cloudflare D1)
+  const [orders, setOrders] = useState(() => (Array.isArray(propOrders) && propOrders.length > 0 ? propOrders : []));
+  const [apiOpportunities, setApiOpportunities] = useState(() => (Array.isArray(opportunities) ? opportunities : []));
+  const [apiQuotations, setApiQuotations] = useState(() => (Array.isArray(quotations) ? quotations : []));
+  const [apiLeads, setApiLeads] = useState(() => (Array.isArray(leads) ? leads : []));
+
+  useEffect(() => {
+    if (typeof propSetOrders === 'function') {
+      propSetOrders(orders);
+    }
+  }, [orders, propSetOrders]);
 
   useEffect(() => {
     fetchOrdersFromApi()
@@ -2744,8 +2764,22 @@ export default function SalesOrderView({
                         <td className="py-3 px-3 font-mono text-slate-600 text-[11px]">
                           {item.orderDate}
                         </td>
-                        <td className="py-3 px-3 font-semibold text-slate-900 max-w-[200px] truncate" title={item.details}>
-                          {item.details}
+                        <td className="py-3 px-3 font-semibold text-slate-900 max-w-[220px]" title={item.details}>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenView(item)}
+                            className="text-left group cursor-pointer block max-w-full"
+                            title="View Order Details"
+                          >
+                            <span className="block font-bold text-blue-600 group-hover:underline truncate">
+                              {item.details || item.orderNo}
+                            </span>
+                            {item.orderNo && (
+                              <span className="block font-mono text-[10px] text-slate-500 font-semibold">
+                                {item.orderNo}
+                              </span>
+                            )}
+                          </button>
                         </td>
                         <td className="py-3 px-3 text-slate-700 font-medium max-w-[160px] truncate" title={item.customer}>
                           {item.customer}

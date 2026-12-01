@@ -152,6 +152,11 @@ export default function SuperAdminDashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [salesSubTab, setSalesSubTab] = useState(initialSalesSubTab);
   const [customerSubTab, setCustomerSubTab] = useState(initialCustomerSubTab);
+  const [navResetNonce, setNavResetNonce] = useState(0);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeNav, salesSubTab, customerSubTab, navResetNonce]);
 
   // Interactive Live Data States (Database-First from Cloudflare D1, Zero Mock Data)
   const [tasks, setTasks] = useState([]);
@@ -414,6 +419,7 @@ export default function SuperAdminDashboard({
         setSalesSubTab={setSalesSubTab}
         customerSubTab={customerSubTab}
         setCustomerSubTab={setCustomerSubTab}
+        onTriggerNavReset={() => setNavResetNonce((n) => n + 1)}
       />
 
       {/* Main Content Area (Offset by Sidebar lg:pl-64) */}
@@ -554,6 +560,14 @@ export default function SuperAdminDashboard({
               setTransactions={setSalesTransactions}
               opportunities={opportunities}
               setOpportunities={setOpportunities}
+              quotations={quotations}
+              setQuotations={setQuotations}
+              orders={orders}
+              setOrders={setOrders}
+              invoices={invoices}
+              setInvoices={setInvoices}
+              receipts={receipts}
+              setReceipts={setReceipts}
               employees={employees}
               customers={customers}
               leads={leads}
@@ -563,6 +577,7 @@ export default function SuperAdminDashboard({
               }}
               activeSubTab={salesSubTab}
               setActiveSubTab={setSalesSubTab}
+              navResetNonce={navResetNonce}
             />
           )}
 
