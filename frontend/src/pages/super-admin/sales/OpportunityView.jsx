@@ -30,6 +30,14 @@ import { getStoredUsers } from '../../../utils/userDirectory';
 import { normalizeOpportunity } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
+  MobileFilterCard,
+  MobileListHeader,
+  MobileTableToolbar,
+  MobileCompactTable,
+  MobilePaginationBar,
+  MobileProductItemsList
+} from '../../../components/mobile/MobileListPrimitives';
+import {
   fetchOpportunitiesFromApi,
   saveOpportunityToApi,
   deleteOpportunityFromApi,
@@ -46,7 +54,8 @@ export default function OpportunityView({
   leads = [],
   opportunities: propOpportunities,
   setOpportunities: propSetOpportunities,
-  resetKey = 0
+  resetKey = 0,
+  onViewModeChange = null
 }) {
   // Top Status Pill
   const [activePill, setActivePill] = useState('Open'); // 'All' | 'Unread' | 'Open' | 'Today' | 'Overdue' | 'Upcoming' | 'Lost' | 'Order' | 'Overview'
@@ -210,7 +219,8 @@ export default function OpportunityView({
   }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [viewMode, resetKey]);
+    onViewModeChange?.(viewMode);
+  }, [viewMode, resetKey, onViewModeChange]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -2325,7 +2335,84 @@ export default function OpportunityView({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                  {/* Mobile Stacked Product Cards (< 768px) */}
+                  <MobileProductItemsList
+                    items={addOppForm.products}
+                    renderItemCard={(item, idx) => (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-[#011635]">
+                            Item #{String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveProductRow(item.id)}
+                            className="p-1 rounded-md text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            title="Remove line item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Enter item name..."
+                          value={item.itemName}
+                          onChange={(e) => handleUpdateProductRow(item.id, 'itemName', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-semibold text-[#011635] outline-none focus:border-[#011635]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Technical description / specs (optional)..."
+                          value={item.description || ''}
+                          onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
+                          className="w-full px-3 py-1.5 bg-white border border-dashed border-slate-300 rounded-xl text-slate-600 outline-none focus:border-[#011635]"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            placeholder="Code / SKU"
+                            value={item.itemCode}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'itemCode', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Brand"
+                            value={item.brand}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'brand', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Qty"
+                            value={item.quantity}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'quantity', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold text-[#011635] outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="Price (AED)"
+                            value={item.price}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'price', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[#011635] outline-none focus:border-[#011635]"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-xs">
+                          <span className="text-slate-500 font-semibold">Line Total</span>
+                          <span className="font-mono font-extrabold text-[#011635]">
+                            AED {(parseFloat(item.total) || 0).toLocaleString('en-US', {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  />
+
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl bg-white">
                     <table className="w-full min-w-[750px] text-left text-xs">
                       <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
@@ -3354,9 +3441,295 @@ export default function OpportunityView({
           </div>
 
           {/* ============================================================== */}
-          {/* 2. SPLIT LAYOUT: LEFT FILTER CRITERIA | RIGHT OPPORTUNITIES     */}
+          {/* 2A. MOBILE-ONLY VIEW (< 768px) — White & Dark Blue (#011635)   */}
           {/* ============================================================== */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={handleResetFilters}
+              activeExtraCount={
+                (filterCustomer ? 1 : 0) +
+                (filterClassification !== 'All Classification' ? 1 : 0) +
+                (filterRating !== 'All' ? 1 : 0) +
+                (filterBizType !== 'Select Type' ? 1 : 0) +
+                (filterCampaign !== 'Select Campaign' ? 1 : 0) +
+                (filterTags ? 1 : 0)
+              }
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Select Owner
+                    </label>
+                    <select
+                      value={filterOwner}
+                      onChange={(e) => {
+                        setFilterOwner(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All Owners">All Owners</option>
+                      {ownerOptions.map((owner) => (
+                        <option key={owner} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Created By
+                    </label>
+                    <select
+                      value={filterCreatedBy}
+                      onChange={(e) => {
+                        setFilterCreatedBy(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Super Admin">Super Admin</option>
+                      <option value="Sales Manager">Sales Manager</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Stage
+                    </label>
+                    <select
+                      value={filterStage}
+                      onChange={(e) => {
+                        setFilterStage(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All Stages">All Stages</option>
+                      {STAGE_CONFIG.map((stg) => (
+                        <option key={stg.label} value={stg.label}>
+                          {stg.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Customer / Prospect
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Select Customer/Prospect"
+                      value={filterCustomer}
+                      onChange={(e) => {
+                        setFilterCustomer(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Classification
+                    </label>
+                    <select
+                      value={filterClassification}
+                      onChange={(e) => {
+                        setFilterClassification(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All Classification">All Classification</option>
+                      <option value="A - Enterprise">A - Enterprise</option>
+                      <option value="B - Mid-Market">B - Mid-Market</option>
+                      <option value="C - Standard">C - Standard</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Rating
+                    </label>
+                    <select
+                      value={filterRating}
+                      onChange={(e) => {
+                        setFilterRating(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="HOT">HOT</option>
+                      <option value="WARM">WARM</option>
+                      <option value="COLD">COLD</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Business Opportunity
+                    </label>
+                    <select
+                      value={filterBizType}
+                      onChange={(e) => {
+                        setFilterBizType(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Type">Select Type</option>
+                      <option value="New Business">New Business</option>
+                      <option value="Renewal">Renewal</option>
+                      <option value="Expansion">Expansion</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Campaign
+                    </label>
+                    <select
+                      value={filterCampaign}
+                      onChange={(e) => {
+                        setFilterCampaign(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Campaign">Select Campaign</option>
+                      <option value="Q4 Industrial Expo">Q4 Industrial Expo</option>
+                      <option value="JAFZA Outreach">JAFZA Outreach</option>
+                      <option value="Direct">Direct</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Tags
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Select tags"
+                      value={filterTags}
+                      onChange={(e) => setFilterTags(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                </>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={Star}
+                title={activePill === 'Open' ? 'Open Opportunities' : `${activePill} Opportunities`}
+                countLabel={`${filteredList.length} ${filteredList.length === 1 ? 'Opp' : 'Opps'}`}
+                secondaryActions={[
+                  {
+                    label: 'Assign',
+                    icon: <UserCheck className="w-3.5 h-3.5" />,
+                    onClick: () => handleOpenAssign()
+                  },
+                  {
+                    label: 'Upload',
+                    icon: <UploadCloud className="w-3.5 h-3.5" />,
+                    onClick: () => setIsUploadModalOpen(true)
+                  }
+                ]}
+                primaryAction={{
+                  label: 'Add Opportunity',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: handleOpenAddOpportunity
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setRowsPerPage(val);
+                  setCurrentPage(1);
+                }}
+                searchValue={searchQuery}
+                onSearchChange={(val) => {
+                  setSearchQuery(val);
+                  setCurrentPage(1);
+                }}
+                searchPlaceholder="Search Opportunity..."
+              />
+
+              <MobileCompactTable
+                rows={pagedList}
+                startIndex={(currentPage - 1) * rowsPerPage}
+                selectable={true}
+                selectedIds={selectedIds}
+                isAllSelected={pagedList.length > 0 && selectedIds.length === pagedList.length}
+                onToggleAll={handleSelectAll}
+                onToggleRow={handleToggleSelect}
+                detailsLabel="Opp / Customer"
+                valueLabel="Value (AED)"
+                statusLabel="Stage"
+                emptyText="No opportunities found matching the selected filters."
+                onRowTitleClick={(item) => handleOpenView(item)}
+                renderPrimaryTitle={(item) => item.code || item.name || 'OPP-0000'}
+                renderSubtitle={(item) => item.customer || item.name || 'Enterprise Customer'}
+                renderMeta={(item) => `${item.owner || 'Al Zaydan'} • ${item.oppDate || ''}`}
+                renderValue={(item) =>
+                  `AED ${(item.amount?.replace(/AED\s?|\$/g, '') || '0.00')}`
+                }
+                renderStatus={(item) => (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#011635]/8 text-[#011635] truncate max-w-full">
+                    {item.stage || 'Enquiry'}
+                  </span>
+                )}
+                getActions={(item) => [
+                  {
+                    label: 'View Details',
+                    icon: <BookOpen className="w-4 h-4" />,
+                    onClick: () => handleOpenView(item)
+                  },
+                  {
+                    label: 'Edit Opportunity',
+                    icon: <Edit3 className="w-4 h-4" />,
+                    onClick: () => handleOpenEdit(item)
+                  },
+                  {
+                    label: 'Print / PDF',
+                    icon: <Printer className="w-4 h-4" />,
+                    onClick: () => handleOpenPdfPreview(item)
+                  },
+                  {
+                    label: 'Create Quotation',
+                    icon: <FileText className="w-4 h-4" />,
+                    onClick: () => handleOpenCreateQuotation(item)
+                  },
+                  {
+                    label: 'Assign Opportunity',
+                    icon: <ExternalLink className="w-4 h-4" />,
+                    onClick: () => handleOpenAssign(item)
+                  },
+                  {
+                    label: 'Delete',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDelete(item.id, item.name)
+                  }
+                ]}
+              />
+
+              <MobilePaginationBar
+                totalItems={filteredList.length}
+                currentPage={currentPage}
+                rowsPerPage={rowsPerPage}
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          </div>
+
+          {/* ============================================================== */}
+          {/* 2B. DESKTOP SPLIT LAYOUT (100% Untouched on >= 768px)          */}
+          {/* ============================================================== */}
+          <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
             {/* LEFT COLUMN: FILTER CRITERIA CARD (Matching Image 1) */}
             {showFilterSidebar && (
               <div className="lg:col-span-3 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3.5 animate-in fade-in slide-in-from-left-2 duration-150">

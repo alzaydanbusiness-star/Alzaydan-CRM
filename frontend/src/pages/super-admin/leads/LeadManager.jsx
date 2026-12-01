@@ -35,6 +35,13 @@ import { toast } from 'sonner';
 import { getStoredUsers, getLoggedInUser, filterLeadsByRole, isSalesExecutive } from '../../../utils/userDirectory';
 import { buildCustomerRecordFromLead, getNextDocumentSequence } from '../../../utils/salesUtils';
 import {
+  MobileFilterCard,
+  MobileListHeader,
+  MobileTableToolbar,
+  MobileCompactTable,
+  MobilePaginationBar
+} from '../../../components/mobile/MobileListPrimitives';
+import {
   fetchLeadsFromApi,
   saveLeadToApi,
   deleteLeadFromApi,
@@ -1694,8 +1701,307 @@ export default function LeadManager({
       {/* ================= TIER: LEAD LIST VIEW ================= */}
       {viewMode === 'list' && (
         <>
-          {/* ================= TIER 1: TOP 12-FIELD FILTER WORKSPACE (Exact Match to Image) ================= */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+          {/* ================= MOBILE-ONLY VIEW (< 768px) — White & Dark Blue (#011635) ================= */}
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={handleResetFilters}
+              activeExtraCount={
+                (selectedRating !== 'all' ? 1 : 0) +
+                (businessOpportunity !== 'all' ? 1 : 0) +
+                (selectedCampaign !== 'all' ? 1 : 0) +
+                (inactiveFromDate ? 1 : 0) +
+                (leadDateFilter ? 1 : 0) +
+                (createdDateFilter ? 1 : 0) +
+                (assignedDateFilter ? 1 : 0) +
+                (selectedSource !== 'all' ? 1 : 0) +
+                (selectedTag ? 1 : 0)
+              }
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Select Owner
+                    </label>
+                    <select
+                      value={selectedOwner}
+                      onChange={(e) => { setSelectedOwner(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All Owners</option>
+                      {availableOwners.map((owner) => (
+                        <option key={`mob-own-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Created By
+                    </label>
+                    <select
+                      value={selectedCreatedBy}
+                      onChange={(e) => { setSelectedCreatedBy(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All</option>
+                      {availableOwners.map((owner) => (
+                        <option key={`mob-cb-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Status
+                    </label>
+                    <select
+                      value={selectedStatus}
+                      onChange={(e) => { setSelectedStatus(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All</option>
+                      <option value="Pending">Pending</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Qualified">Qualified</option>
+                      <option value="Won">Won</option>
+                      <option value="Lost">Lost</option>
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Rating
+                    </label>
+                    <select
+                      value={selectedRating}
+                      onChange={(e) => { setSelectedRating(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All</option>
+                      <option value="HOT">HOT</option>
+                      <option value="WARM">WARM</option>
+                      <option value="COLD">COLD</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Business Opportunity
+                    </label>
+                    <select
+                      value={businessOpportunity}
+                      onChange={(e) => { setBusinessOpportunity(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">Select Type</option>
+                      <option value="Industrial Chillers Supply">Industrial Chillers Supply</option>
+                      <option value="Cold Storage Installation">Cold Storage Installation</option>
+                      <option value="HVAC Units Installation">HVAC Units Installation</option>
+                      <option value="Chiller Plant Maintenance">Chiller Plant Maintenance</option>
+                      <option value="HVAC Supply">HVAC Supply</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Campaign
+                    </label>
+                    <select
+                      value={selectedCampaign}
+                      onChange={(e) => { setSelectedCampaign(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">Select Campaign</option>
+                      <option value="Q4 Industrial Expo">Q4 Industrial Expo</option>
+                      <option value="JAFZA Logistics Outreach">JAFZA Logistics Outreach</option>
+                      <option value="Direct Inbound">Direct Inbound</option>
+                      <option value="Digital Ads">Digital Ads</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Source
+                    </label>
+                    <select
+                      value={selectedSource}
+                      onChange={(e) => { setSelectedSource(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">Select Source</option>
+                      <option value="Direct Inbound">Direct Inbound</option>
+                      <option value="Website">Website</option>
+                      <option value="Referral">Referral</option>
+                      <option value="Trade Exhibition">Trade Exhibition</option>
+                      <option value="WhatsApp Business">WhatsApp Business</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Lead Date
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="All Month & Year"
+                      value={leadDateFilter}
+                      onChange={(e) => setLeadDateFilter(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Tags
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Select tags"
+                      value={selectedTag}
+                      onChange={(e) => setSelectedTag(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                </>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={User}
+                title="Lead List"
+                countLabel={`${filteredLeads.length} ${filteredLeads.length === 1 ? 'Lead' : 'Leads'}`}
+                secondaryActions={[
+                  {
+                    label: `Duplicate (${duplicateCount})`,
+                    icon: <GitBranch className="w-3.5 h-3.5" />,
+                    onClick: () => setIsDuplicateModalOpen(true)
+                  },
+                  ...(!isRep
+                    ? [
+                        {
+                          label: 'Assign Lead',
+                          icon: <UserCheck className="w-3.5 h-3.5" />,
+                          onClick: () => setIsAssignModalOpen(true)
+                        }
+                      ]
+                    : []),
+                  {
+                    label: 'Upload Lead',
+                    icon: <UploadCloud className="w-3.5 h-3.5" />,
+                    onClick: () => setIsUploadModalOpen(true)
+                  }
+                ]}
+                primaryAction={{
+                  label: '+ LEAD',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: () => setViewMode('create')
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setRowsPerPage(val);
+                  setCurrentPage(1);
+                }}
+                searchValue={searchQuery}
+                onSearchChange={(val) => {
+                  setSearchQuery(val);
+                  setCurrentPage(1);
+                }}
+                searchPlaceholder="Search Lead..."
+              />
+
+              <MobileCompactTable
+                rows={pagedLeads}
+                startIndex={(currentPage - 1) * rowsPerPage}
+                selectable={true}
+                selectedIds={selectedLeadIds}
+                isAllSelected={filteredLeads.length > 0 && selectedLeadIds.length === filteredLeads.length}
+                onToggleAll={handleSelectAll}
+                onToggleRow={handleToggleSelectRow}
+                detailsLabel="Lead / Customer"
+                valueLabel="Rating"
+                statusLabel="Status"
+                emptyText="No leads found matching your criteria."
+                onRowTitleClick={(lead) => handleOpenViewLead(lead)}
+                renderPrimaryTitle={(lead) =>
+                  lead.customerName || lead.company || lead.name || lead.leadCode || 'Lead'
+                }
+                renderSubtitle={(lead) =>
+                  `${lead.leadCode || ''}${lead.phone ? ` • ${lead.phone}` : ''}`
+                }
+                renderMeta={(lead) =>
+                  `${lead.assignedTo || lead.owner || 'Unassigned'} • ${lead.date || ''}`
+                }
+                renderValue={(lead) => lead.rating || 'COLD'}
+                renderStatus={(lead) => (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#011635]/8 text-[#011635] truncate max-w-full">
+                    {lead.status || 'Pending'}
+                  </span>
+                )}
+                getActions={(lead) => [
+                  {
+                    label: 'View Lead',
+                    icon: <Eye className="w-4 h-4" />,
+                    onClick: () => handleOpenViewLead(lead)
+                  },
+                  {
+                    label: 'Edit Lead',
+                    icon: <Edit3 className="w-4 h-4" />,
+                    onClick: () => handleOpenEditLead(lead)
+                  },
+                  {
+                    label: 'Change Status & Rating',
+                    icon: <Pencil className="w-4 h-4" />,
+                    onClick: () => {
+                      setStatusRatingLead(lead);
+                      setStatusRatingDraft({
+                        status: lead.status || 'Pending',
+                        rating: lead.rating || 'COLD',
+                        comments: lead.comments || '',
+                        addNote: false
+                      });
+                    }
+                  },
+                  ...(!isRep
+                    ? [
+                        {
+                          label: 'Assign Lead',
+                          icon: <UserPlus className="w-4 h-4" />,
+                          onClick: () => {
+                            setSingleAssignLead(lead);
+                            setSingleAssignTarget(lead.assignedTo || lead.owner || defaultAssigneeName);
+                          }
+                        }
+                      ]
+                    : []),
+                  {
+                    label: 'Convert Lead',
+                    icon: <Check className="w-4 h-4" />,
+                    onClick: () => handleOpenConvertLead(lead)
+                  },
+                  {
+                    label: 'Delete Lead',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDeleteLead(lead.id, lead.name)
+                  }
+                ]}
+              />
+
+              <MobilePaginationBar
+                totalItems={filteredLeads.length}
+                currentPage={currentPage}
+                rowsPerPage={rowsPerPage}
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          </div>
+
+          {/* ================= DESKTOP TIER 1 & TIER 2 (100% Untouched on >= 768px) ================= */}
+      <div className="hidden md:block bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
         {/* Row 1: Select Owner | Created By | Status | Rating */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
@@ -1917,8 +2223,8 @@ export default function LeadManager({
         </div>
       </div>
 
-      {/* ================= TIER 2: LEAD LIST & TABLE WORKSPACE ================= */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-visible">
+      {/* ================= TIER 2: LEAD LIST & TABLE WORKSPACE (Desktop >= 768px) ================= */}
+      <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-visible">
         {/* Table Top Header with Action Buttons */}
         <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/40">
           {/* Left Title: [🔴 1] Lead List */}

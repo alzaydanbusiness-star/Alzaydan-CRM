@@ -33,6 +33,14 @@ import { getStoredUsers } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
 import {
+  MobileFilterCard,
+  MobileListHeader,
+  MobileTableToolbar,
+  MobileCompactTable,
+  MobilePaginationBar,
+  MobileProductItemsList
+} from '../../../components/mobile/MobileListPrimitives';
+import {
   fetchReceiptsFromApi,
   saveReceiptToApi,
   deleteReceiptFromApi,
@@ -52,7 +60,8 @@ export default function ReceiptView({
   invoices = [],
   receipts: propReceipts,
   setReceipts: propSetReceipts,
-  resetKey = 0
+  resetKey = 0,
+  onViewModeChange = null
 }) {
   // Mode: 'list' (Receipt Table Registry) | 'create' (Add/Edit Form) | 'view' (Full-Page Document View)
   const [viewMode, setViewMode] = useState('list');
@@ -65,7 +74,8 @@ export default function ReceiptView({
   }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [viewMode, resetKey]);
+    onViewModeChange?.(viewMode);
+  }, [viewMode, resetKey, onViewModeChange]);
 
   // Filter States
   const [filterCreatedBy, setFilterCreatedBy] = useState('All');
@@ -320,6 +330,24 @@ export default function ReceiptView({
     setSearchQuery('');
     setCurrentPage(1);
     toast.info('Receipt filters reset to default');
+  };
+
+  const handleOpenAddReceipt = () => {
+    setEditingReceiptId(null);
+    setAddReceiptForm({
+      receiptNumber: getNextDocumentSequence(receipts, 'CTRV#', 1235, ['receiptNo', 'receiptNumber']),
+      customer: '',
+      documentFileName: '',
+      receiptTags: '',
+      description: '',
+      invoiceRef: '',
+      receiptDate: '16-11-2026',
+      receivedAmount: '',
+      type: 'Cash',
+      shippingCost: '',
+      products: []
+    });
+    setViewMode('create');
   };
 
   // Filter Logic
@@ -792,7 +820,28 @@ export default function ReceiptView({
                 </div>
               ) : (
                 <>
-                  <div className="overflow-x-auto bg-white border border-slate-200/80 rounded-xl">
+                  <MobileProductItemsList
+                    items={addReceiptForm.products}
+                    renderItemCard={(prod, idx) => (
+                      <div className="space-y-1.5 text-xs">
+                        <div className="font-bold text-[#011635]">
+                          #{idx + 1} &bull; {prod.itemName || 'Item'}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Code: {prod.itemCode || '-'} &bull; Brand: {prod.brand || '-'}
+                        </div>
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                          <span className="text-slate-600">
+                            Qty: <strong>{prod.quantity || 1}</strong> &times; AED {Number(prod.price || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                          <span className="font-mono font-extrabold text-[#011635]">
+                            AED {Number(prod.total || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  />
+                  <div className="hidden md:block overflow-x-auto bg-white border border-slate-200/80 rounded-xl">
                     <table className="w-full min-w-[700px] text-left text-xs">
                       <thead>
                         <tr className="border-b border-slate-200/80 bg-slate-50 text-[11px] font-bold text-slate-600 uppercase">
@@ -891,9 +940,198 @@ export default function ReceiptView({
       {viewMode === 'list' && (
         <>
           {/* ============================================================== */}
-          {/* 1. FILTER CARD (Matching Reference Layout)                     */}
+          {/* MOBILE-ONLY VIEW (< 768px) — White & Dark Blue (#011635)       */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={resetFilters}
+              activeExtraCount={
+                (filterReceiptDate ? 1 : 0) +
+                (filterTags ? 1 : 0)
+              }
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Created By
+                    </label>
+                    <select
+                      value={filterCreatedBy}
+                      onChange={(e) => {
+                        setFilterCreatedBy(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      {ownerOptions.map((owner) => (
+                        <option key={`mob-rec-own-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Customer
+                    </label>
+                    <select
+                      value={filterCustomer}
+                      onChange={(e) => {
+                        setFilterCustomer(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Customer">Select Customer</option>
+                      {availableCustomers.map((c) => (
+                        <option key={`mob-rec-cust-${c.name}`} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Receipt Type
+                    </label>
+                    <select
+                      value={filterReceiptType}
+                      onChange={(e) => {
+                        setFilterReceiptType(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="Cheque">Cheque</option>
+                      <option value="Cash">Cash</option>
+                      <option value="Credit Card">Credit Card</option>
+                      <option value="Online Payment">Online Payment</option>
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Receipt Date
+                    </label>
+                    <input
+                      type="text"
+                      value={filterReceiptDate}
+                      onChange={(e) => {
+                        setFilterReceiptDate(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      placeholder="01-09-2026 - 30-09-2026"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Receipt Tags
+                    </label>
+                    <input
+                      type="text"
+                      value={filterTags}
+                      onChange={(e) => {
+                        setFilterTags(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      placeholder="Select tags"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                </>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={CreditCard}
+                title="Receipt List"
+                countLabel={`${totalEntries} ${totalEntries === 1 ? 'Receipt' : 'Receipts'}`}
+                primaryAction={{
+                  label: '+ RECEIPT',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: handleOpenAddReceipt
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setRowsPerPage(val);
+                  setCurrentPage(1);
+                }}
+                searchValue={searchQuery}
+                onSearchChange={(val) => {
+                  setSearchQuery(val);
+                  setCurrentPage(1);
+                }}
+                searchPlaceholder="Search Receipt..."
+              />
+
+              <MobileCompactTable
+                rows={currentRows}
+                startIndex={startIndex}
+                detailsLabel="Receipt / Customer"
+                valueLabel="Amount (AED)"
+                statusLabel="Status"
+                emptyText="No receipts found. Tap '+ RECEIPT' to issue a new receipt."
+                onRowTitleClick={(rec) => handleOpenView(rec)}
+                renderPrimaryTitle={(rec) => rec.receiptNo || 'Receipt'}
+                renderSubtitle={(rec) => `${rec.customer || 'Customer'} • ${rec.type || 'Cash'}`}
+                renderMeta={(rec) =>
+                  `${rec.createdBy || 'Al Zaydan'} • ${rec.date || ''}${rec.invoiceRef ? ` • ${rec.invoiceRef}` : ''}`
+                }
+                renderValue={(rec) => rec.amount || 'AED 0.00'}
+                renderStatus={(rec) => (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 truncate max-w-full">
+                    {rec.status || 'Received'}
+                  </span>
+                )}
+                getActions={(rec) => [
+                  {
+                    label: 'View Receipt',
+                    icon: <BookOpen className="w-4 h-4" />,
+                    onClick: () => handleOpenView(rec)
+                  },
+                  {
+                    label: 'Edit Receipt',
+                    icon: <Edit3 className="w-4 h-4" />,
+                    onClick: () => handleOpenEdit(rec)
+                  },
+                  {
+                    label: 'Print / PDF',
+                    icon: <Printer className="w-4 h-4" />,
+                    onClick: () => handleOpenPdfPreview(rec)
+                  },
+                  {
+                    label: 'Delete',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDeleteReceipt(rec.id, rec.receiptNo)
+                  }
+                ]}
+              />
+
+              <MobilePaginationBar
+                totalItems={totalEntries}
+                currentPage={currentPage}
+                rowsPerPage={rowsPerPage}
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          </div>
+
+          {/* ============================================================== */}
+          {/* 1. FILTER CARD (Desktop >= 768px — 100% Untouched)             */}
+          {/* ============================================================== */}
+          <div className="hidden md:block bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
             {/* Row 1: Created By, Receipt Type, Receipt Date, Customer */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Created By */}
@@ -1027,9 +1265,9 @@ export default function ReceiptView({
           </div>
 
           {/* ============================================================== */}
-          {/* 2. RECEIPT ACTION HEADER & TABLE CARD                          */}
+          {/* 2. RECEIPT ACTION HEADER & TABLE CARD (Desktop >= 768px)       */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {/* Top Header: Title & + RECEIPT Button */}
             <div className="p-4 sm:p-5 flex items-center justify-between border-b border-slate-100">
               <div className="flex items-center gap-2">
@@ -1041,23 +1279,7 @@ export default function ReceiptView({
 
               <button
                 type="button"
-                onClick={() => {
-                  setEditingReceiptId(null);
-                  setAddReceiptForm({
-                    receiptNumber: getNextDocumentSequence(receipts, 'CTRV#', 1235, ['receiptNo', 'receiptNumber']),
-                    customer: '',
-                    documentFileName: '',
-                    receiptTags: '',
-                    description: '',
-                    invoiceRef: '',
-                    receiptDate: '16-11-2026',
-                    receivedAmount: '',
-                    type: 'Cash',
-                    shippingCost: '',
-                    products: []
-                  });
-                  setViewMode('create');
-                }}
+                onClick={handleOpenAddReceipt}
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#10B981] hover:bg-[#059669] text-white font-bold text-xs uppercase tracking-wider rounded-lg shadow-xs hover:shadow-sm transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" />

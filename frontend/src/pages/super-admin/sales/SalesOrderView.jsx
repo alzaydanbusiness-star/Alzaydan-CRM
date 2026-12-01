@@ -27,6 +27,14 @@ import { getStoredUsers } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
+  MobileFilterCard,
+  MobileListHeader,
+  MobileTableToolbar,
+  MobileCompactTable,
+  MobilePaginationBar,
+  MobileStandardProductRows
+} from '../../../components/mobile/MobileListPrimitives';
+import {
   fetchOrdersFromApi,
   saveOrderToApi,
   deleteOrderFromApi,
@@ -43,7 +51,8 @@ export default function SalesOrderView({
   leads = [],
   orders: propOrders,
   setOrders: propSetOrders,
-  resetKey = 0
+  resetKey = 0,
+  onViewModeChange = null
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
@@ -57,7 +66,8 @@ export default function SalesOrderView({
   }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [viewMode, resetKey]);
+    onViewModeChange?.(viewMode);
+  }, [viewMode, resetKey, onViewModeChange]);
 
   // Top category tab (Image 2)
   const [activeCategory, setActiveCategory] = useState('All');
@@ -2276,7 +2286,12 @@ export default function SalesOrderView({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                  <MobileStandardProductRows
+                    products={addOrderForm.products}
+                    onUpdateRow={handleUpdateProductRow}
+                    onRemoveRow={handleRemoveProductRow}
+                  />
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl bg-white">
                     <table className="w-full min-w-[750px] text-left text-xs">
                       <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
@@ -2472,7 +2487,7 @@ export default function SalesOrderView({
             <button
               type="button"
               onClick={() => setIsUploadModalOpen(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0"
+              className="hidden md:flex px-3.5 py-1.5 rounded-xl bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold items-center gap-1.5 shadow-2xs transition cursor-pointer shrink-0"
             >
               <UploadCloud className="w-3.5 h-3.5" />
               <span>Upload Order</span>
@@ -2480,9 +2495,221 @@ export default function SalesOrderView({
           </div>
 
           {/* ============================================================== */}
-          {/* 2. TOP FILTER CARD (Matching Image 2: 3 Rows)                  */}
+          {/* MOBILE-ONLY VIEW (< 768px) — White & Dark Blue (#011635)       */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={handleResetFilters}
+              activeExtraCount={
+                (filterDateRange !== 'All Month & Year' ? 1 : 0) +
+                (filterBizOpp !== 'Select' ? 1 : 0) +
+                (filterCampaign !== 'Select Campaign' ? 1 : 0) +
+                (filterTags ? 1 : 0) +
+                (filterOrderType !== 'All' ? 1 : 0) +
+                (filterInvoiceStatus !== 'All' ? 1 : 0)
+              }
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Order Owner
+                    </label>
+                    <select
+                      value={filterOwner}
+                      onChange={(e) => { setFilterOwner(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All Owners">All Owners</option>
+                      {ownerOptions.map((owner) => (
+                        <option key={`mob-ord-own-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Customer
+                    </label>
+                    <select
+                      value={filterCustomer}
+                      onChange={(e) => { setFilterCustomer(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Customer">Select Customer</option>
+                      {customers.map((c) => (
+                        <option key={`mob-ord-cust-${c.name}`} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Order Status
+                    </label>
+                    <select
+                      value={filterOrderStatus}
+                      onChange={(e) => { setFilterOrderStatus(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Approved">Approved</option>
+                      <option value="Pending">Pending</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Delivered">Delivered</option>
+                      <option value="Completed">Completed</option>
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Order Date
+                    </label>
+                    <input
+                      type="text"
+                      value={filterDateRange}
+                      onChange={(e) => setFilterDateRange(e.target.value)}
+                      placeholder="All Month & Year"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Order Type
+                    </label>
+                    <select
+                      value={filterOrderType}
+                      onChange={(e) => { setFilterOrderType(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Fit Out">Fit Out</option>
+                      <option value="Supply">Supply</option>
+                      <option value="Installation">Installation</option>
+                      <option value="Supply And Installation">Supply And Installation</option>
+                      <option value="Spare Part Sales">Spare Part Sales</option>
+                      <option value="Projects">Projects</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Invoice Status
+                    </label>
+                    <select
+                      value={filterInvoiceStatus}
+                      onChange={(e) => { setFilterInvoiceStatus(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Not Invoiced">Not Invoiced</option>
+                      <option value="Partially Invoiced">Partially Invoiced</option>
+                      <option value="Fully Invoiced">Fully Invoiced</option>
+                    </select>
+                  </div>
+                </>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={ShoppingCart}
+                title="Sales Order List"
+                countLabel={`${filteredList.length} ${filteredList.length === 1 ? 'Order' : 'Orders'}`}
+                secondaryActions={[
+                  {
+                    label: 'Upload Order',
+                    icon: <UploadCloud className="w-3.5 h-3.5" />,
+                    onClick: () => setIsUploadModalOpen(true)
+                  }
+                ]}
+                primaryAction={{
+                  label: '+ ORDER',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: handleOpenAddOrder
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setRowsPerPage(val);
+                  setCurrentPage(1);
+                }}
+                searchValue={searchQuery}
+                onSearchChange={(val) => {
+                  setSearchQuery(val);
+                  setCurrentPage(1);
+                }}
+                searchPlaceholder="Search Order..."
+              />
+
+              <MobileCompactTable
+                rows={pagedList}
+                startIndex={(currentPage - 1) * rowsPerPage}
+                detailsLabel="Order / Customer"
+                valueLabel="Total (AED)"
+                statusLabel="Status"
+                emptyText="No orders found. Tap '+ ORDER' to create an order."
+                onRowTitleClick={(item) => handleOpenView(item)}
+                renderPrimaryTitle={(item) => item.orderNo || item.details || 'Order'}
+                renderSubtitle={(item) => item.customer || item.details || 'Customer'}
+                renderMeta={(item) => `${item.owner || 'Al Zaydan'} • ${item.orderDate || ''}`}
+                renderValue={(item) => item.total || item.amount || 'AED 0.00'}
+                renderStatus={(item) => (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold truncate max-w-full ${
+                      item.orderStatus === 'Approved'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : item.orderStatus === 'Pending'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-[#011635]/8 text-[#011635]'
+                    }`}
+                  >
+                    {item.orderStatus || 'Pending'}
+                  </span>
+                )}
+                getActions={(item) => [
+                  {
+                    label: 'View Order',
+                    icon: <BookOpen className="w-4 h-4" />,
+                    onClick: () => handleOpenView(item)
+                  },
+                  {
+                    label: 'Edit Order',
+                    icon: <Edit3 className="w-4 h-4" />,
+                    onClick: () => handleOpenEdit(item)
+                  },
+                  {
+                    label: 'Print / PDF',
+                    icon: <Printer className="w-4 h-4" />,
+                    onClick: () => handleOpenPdfPreview(item)
+                  },
+                  {
+                    label: 'Delete',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDelete(item.id, item.orderNo)
+                  }
+                ]}
+              />
+
+              <MobilePaginationBar
+                totalItems={filteredList.length}
+                currentPage={currentPage}
+                rowsPerPage={rowsPerPage}
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          </div>
+
+          {/* ============================================================== */}
+          {/* 2. TOP FILTER CARD (Desktop >= 768px — 100% Untouched)        */}
+          {/* ============================================================== */}
+          <div className="hidden md:block bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
             {/* Row 1: Order Date | Order Owner | Business Opportunity | Campaign */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
@@ -2660,9 +2887,9 @@ export default function SalesOrderView({
           </div>
 
           {/* ============================================================== */}
-          {/* 3. TABLE CONTAINER (Matching Image 2: 🛒 Order + Shows + Rows) */}
+          {/* 3. TABLE CONTAINER (Desktop >= 768px — 100% Untouched)        */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {/* Action Header: 🛒 Order + [++ ORDER] */}
             <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40">
               <div className="flex items-center gap-2">

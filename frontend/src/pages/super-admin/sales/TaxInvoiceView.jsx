@@ -32,6 +32,14 @@ import { getStoredUsers, compressImageDataUrl } from '../../../utils/userDirecto
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
 import {
+  MobileFilterCard,
+  MobileListHeader,
+  MobileTableToolbar,
+  MobileCompactTable,
+  MobilePaginationBar,
+  MobileProductItemsList
+} from '../../../components/mobile/MobileListPrimitives';
+import {
   fetchInvoicesFromApi,
   saveInvoiceToApi,
   deleteInvoiceFromApi,
@@ -49,7 +57,8 @@ export default function TaxInvoiceView({
   orders = [],
   invoices: propInvoices,
   setInvoices: propSetInvoices,
-  resetKey = 0
+  resetKey = 0,
+  onViewModeChange = null
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
@@ -63,7 +72,8 @@ export default function TaxInvoiceView({
   }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [viewMode, resetKey]);
+    onViewModeChange?.(viewMode);
+  }, [viewMode, resetKey, onViewModeChange]);
 
   // Sub-ribbon tab (Image 2: [📄 Invoice] [📋 Payment Followup])
   const [subTab, setSubTab] = useState('Invoice'); // 'Invoice' | 'Payment Followup'
@@ -618,6 +628,35 @@ export default function TaxInvoiceView({
     setFilterOrderType('All');
     setSearchQuery('');
     toast.info('Invoice filters reset to default');
+  };
+
+  const handleOpenAddInvoice = () => {
+    setEditingInvoiceId(null);
+    setAddInvoiceForm({
+      invoiceNumber: getNextDocumentSequence(invoices, 'CTINV#', 15259, ['invoiceNo', 'invoiceNumber']),
+      customer: '',
+      opportunityOrder: '',
+      lpoDate: '',
+      referenceNumber: '',
+      amount: '',
+      vatRate: '5',
+      paymentLocation: '',
+      invoiceDate: '16-11-2026',
+      invoiceDueDate: '',
+      lpoNumber: '',
+      invoiceType: 'Standard Tax Invoice',
+      vatType: 'With VAT',
+      documentFileName: '',
+      discount: '',
+      adjustment: '',
+      advancePaid: '0.00',
+      attention: '',
+      description: '',
+      addReceipt: false,
+      addPaymentFollowup: false,
+      products: []
+    });
+    setViewMode('create');
   };
 
   // Filtered Invoices
@@ -1471,7 +1510,72 @@ export default function TaxInvoiceView({
                   Select a Customer or Opportunity/Order above to auto-fill product items, or click "Add Item".
                 </div>
               ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-2xs">
+                <div className="space-y-3">
+                  <MobileProductItemsList
+                    items={addInvoiceForm.products}
+                    renderItemCard={(p, idx) => (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-[#011635]">
+                            Item #{String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveProductRow(idx)}
+                            className="p-1 rounded-md text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            title="Remove item"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={p.itemName || ''}
+                          onChange={(e) => handleProductChange(idx, 'itemName', e.target.value)}
+                          placeholder="Item Name"
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-semibold text-[#011635] outline-none focus:border-[#011635]"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={p.itemCode || ''}
+                            onChange={(e) => handleProductChange(idx, 'itemCode', e.target.value)}
+                            placeholder="Code"
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="text"
+                            value={p.brand || ''}
+                            onChange={(e) => handleProductChange(idx, 'brand', e.target.value)}
+                            placeholder="Brand"
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            value={p.quantity || 1}
+                            onChange={(e) => handleProductChange(idx, 'quantity', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold text-[#011635] outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={p.price || ''}
+                            onChange={(e) => handleProductChange(idx, 'price', e.target.value)}
+                            placeholder="Unit Price (AED)"
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[#011635] outline-none focus:border-[#011635]"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-xs">
+                          <span className="text-slate-500 font-semibold">Line Total</span>
+                          <span className="font-mono font-extrabold text-[#011635]">
+                            AED {(parseFloat(p.total) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  />
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-2xs">
                   <table className="w-full min-w-[750px] text-left text-xs">
                     <thead>
                       <tr className="bg-slate-100/70 text-slate-700 font-bold text-[11px] border-b border-slate-200">
@@ -1579,6 +1683,28 @@ export default function TaxInvoiceView({
                       </tr>
                     </tfoot>
                   </table>
+                </div>
+
+                  <div className="md:hidden bg-white border border-slate-200 rounded-xl p-3 space-y-1.5 text-xs">
+                    <div className="flex justify-between text-slate-600">
+                      <span>Actual Price:</span>
+                      <span className="font-mono font-semibold text-[#011635]">
+                        AED {(parseFloat(addInvoiceForm.amount) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>5% UAE VAT:</span>
+                      <span className="font-mono font-semibold text-[#011635]">
+                        AED {calculatedVatAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    <div className="flex justify-between font-extrabold text-[#011635] pt-1.5 border-t border-slate-100 text-sm">
+                      <span>Total Invoice Amount:</span>
+                      <span className="font-mono">
+                        AED {calculatedTotalAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -2111,9 +2237,233 @@ export default function TaxInvoiceView({
           </div>
 
           {/* ============================================================== */}
-          {/* 2. TOP FILTER CARD (Matching Image 2: 3 Rows)                  */}
+          {/* MOBILE-ONLY VIEW (< 768px) — White & Dark Blue (#011635)       */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={handleResetFilters}
+              activeExtraCount={
+                (filterDateRange !== 'All Month & Year' ? 1 : 0) +
+                (filterOppOrder !== 'Select Opportunity/Order' ? 1 : 0) +
+                (filterBizOpp !== 'Select' ? 1 : 0) +
+                (filterProductService !== 'Select Product/Service' ? 1 : 0) +
+                (filterInvoiceType !== 'Select Invoice Type' ? 1 : 0) +
+                (filterOrderType !== 'All' ? 1 : 0)
+              }
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Select Owner
+                    </label>
+                    <select
+                      value={filterOwner}
+                      onChange={(e) => { setFilterOwner(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All Owners">All Owners</option>
+                      {ownerOptions.map((owner) => (
+                        <option key={`mob-inv-own-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Customer
+                    </label>
+                    <select
+                      value={filterCustomer}
+                      onChange={(e) => { setFilterCustomer(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Customer">Select Customer</option>
+                      {availableCustomers.map((c) => (
+                        <option key={`mob-inv-cust-${c.name}`} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Payment Status
+                    </label>
+                    <select
+                      value={filterPaymentStatus}
+                      onChange={(e) => { setFilterPaymentStatus(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Paid">Paid</option>
+                      <option value="Partially Paid">Partially Paid</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Overdue">Overdue</option>
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Invoice Date
+                    </label>
+                    <input
+                      type="text"
+                      value={filterDateRange}
+                      onChange={(e) => setFilterDateRange(e.target.value)}
+                      placeholder="All Month & Year"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Opportunity / Order
+                    </label>
+                    <select
+                      value={filterOppOrder}
+                      onChange={(e) => { setFilterOppOrder(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Opportunity/Order">Select Opportunity/Order</option>
+                      {oppOrderOptions.map((opt) => (
+                        <option key={`mob-inv-oo-${opt}`} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Invoice Type
+                    </label>
+                    <select
+                      value={filterInvoiceType}
+                      onChange={(e) => { setFilterInvoiceType(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Invoice Type">Select Invoice Type</option>
+                      <option value="Standard Tax Invoice">Standard Tax Invoice</option>
+                      <option value="Advance Invoice">Advance Invoice</option>
+                      <option value="Retention Invoice">Retention Invoice</option>
+                      <option value="File Upload">File Upload</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Order Type
+                    </label>
+                    <select
+                      value={filterOrderType}
+                      onChange={(e) => { setFilterOrderType(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Supply">Supply</option>
+                      <option value="Fit Out">Fit Out</option>
+                      <option value="Installation">Installation</option>
+                      <option value="Projects">Projects</option>
+                    </select>
+                  </div>
+                </>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={FileText}
+                title={subTab === 'Payment Followup' ? 'Payment Followup' : 'Tax Invoice'}
+                countLabel={`${filteredList.length} ${filteredList.length === 1 ? 'Inv' : 'Invs'}`}
+                primaryAction={{
+                  label: '+ INVOICE',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: handleOpenAddInvoice
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setRowsPerPage(val);
+                  setCurrentPage(1);
+                }}
+                searchValue={searchQuery}
+                onSearchChange={(val) => {
+                  setSearchQuery(val);
+                  setCurrentPage(1);
+                }}
+                searchPlaceholder="Search Invoice..."
+              />
+
+              <MobileCompactTable
+                rows={pagedList}
+                startIndex={(currentPage - 1) * rowsPerPage}
+                detailsLabel="Invoice / Customer"
+                valueLabel="Amount (AED)"
+                statusLabel="Status"
+                emptyText="No invoices found matching the selected filters."
+                onRowTitleClick={(item) => handleOpenView(item)}
+                renderPrimaryTitle={(item) => item.invoiceNo || 'Tax Invoice'}
+                renderSubtitle={(item) =>
+                  `${item.customer || 'Customer'}${item.opportunityOrder ? ` (${item.opportunityOrder})` : ''}`
+                }
+                renderMeta={(item) =>
+                  `${item.owner || 'Al Zaydan'} • ${item.date || ''}${item.balance ? ` • Bal: ${item.balance}` : ''}`
+                }
+                renderValue={(item) => item.amount || 'AED 0.00'}
+                renderStatus={(item) => (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold truncate max-w-full ${
+                      item.status === 'Paid'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : item.status === 'Pending'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-[#011635]/8 text-[#011635]'
+                    }`}
+                  >
+                    {item.status || 'Pending'}
+                  </span>
+                )}
+                getActions={(item) => [
+                  {
+                    label: 'View Invoice',
+                    icon: <BookOpen className="w-4 h-4" />,
+                    onClick: () => handleOpenView(item)
+                  },
+                  {
+                    label: 'Edit Invoice',
+                    icon: <Edit3 className="w-4 h-4" />,
+                    onClick: () => handleOpenEdit(item)
+                  },
+                  {
+                    label: 'Print / PDF',
+                    icon: <Printer className="w-4 h-4" />,
+                    onClick: () => handleOpenPdfPreview(item)
+                  },
+                  {
+                    label: 'Delete',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDelete(item.id, item.invoiceNo)
+                  }
+                ]}
+              />
+
+              <MobilePaginationBar
+                totalItems={filteredList.length}
+                currentPage={currentPage}
+                rowsPerPage={rowsPerPage}
+                onPageChange={setCurrentPage}
+              />
+            </div>
+          </div>
+
+          {/* ============================================================== */}
+          {/* 2. TOP FILTER CARD (Desktop >= 768px — 100% Untouched)        */}
+          {/* ============================================================== */}
+          <div className="hidden md:block bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
             {/* Row 1: Select Owner | Invoice Date | Customer | Opportunity/Order */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
@@ -2295,9 +2645,9 @@ export default function TaxInvoiceView({
           </div>
 
           {/* ============================================================== */}
-          {/* 3. TABLE CONTAINER (Matching Image 2: 📄 Invoice + [+ INVOICE])*/}
+          {/* 3. TABLE CONTAINER (Desktop >= 768px — 100% Untouched)        */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {/* Action Header: 📄 Invoice + [+ INVOICE] */}
             <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40">
               <div className="flex items-center gap-2">

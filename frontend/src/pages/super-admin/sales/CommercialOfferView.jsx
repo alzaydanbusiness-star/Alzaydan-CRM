@@ -23,6 +23,14 @@ import { getStoredUsers } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
+  MobileFilterCard,
+  MobileListHeader,
+  MobileTableToolbar,
+  MobileCompactTable,
+  MobilePaginationBar,
+  MobileProductItemsList
+} from '../../../components/mobile/MobileListPrimitives';
+import {
   fetchQuotationsFromApi,
   saveQuotationToApi,
   deleteQuotationFromApi,
@@ -55,7 +63,8 @@ export default function CommercialOfferView({
   quotations: propQuotations,
   setQuotations: propSetQuotations,
   onNavigateOpportunity,
-  resetKey = 0
+  resetKey = 0,
+  onViewModeChange = null
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
@@ -69,7 +78,8 @@ export default function CommercialOfferView({
   }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [viewMode, resetKey]);
+    onViewModeChange?.(viewMode);
+  }, [viewMode, resetKey, onViewModeChange]);
 
   // Reactive sync tick across window events and cross-tab/view changes
   const [syncTick, setSyncTick] = useState(0);
@@ -1144,7 +1154,82 @@ export default function CommercialOfferView({
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white">
+                  <MobileProductItemsList
+                    items={addQuotationForm.products}
+                    renderItemCard={(item, idx) => (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-[#011635]">
+                            Item #{String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveProductRow(item.id)}
+                            className="p-1 rounded-md text-rose-500 hover:bg-rose-50 cursor-pointer"
+                            title="Remove line item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Enter item name..."
+                          value={item.itemName || ''}
+                          onChange={(e) => handleUpdateProductRow(item.id, 'itemName', e.target.value)}
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl font-semibold text-[#011635] outline-none focus:border-[#011635]"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Product description & technical specs..."
+                          value={item.description || ''}
+                          onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
+                          className="w-full px-3 py-1.5 bg-white border border-dashed border-slate-300 rounded-xl text-slate-600 outline-none focus:border-[#011635]"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            placeholder="Code / SKU"
+                            value={item.itemCode || ''}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'itemCode', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono text-slate-800 outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Brand"
+                            value={item.brand || ''}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'brand', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-slate-800 outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            placeholder="Qty"
+                            value={item.quantity || 1}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'quantity', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-bold text-[#011635] outline-none focus:border-[#011635]"
+                          />
+                          <input
+                            type="number"
+                            step="any"
+                            placeholder="Price (AED)"
+                            value={item.price || ''}
+                            onChange={(e) => handleUpdateProductRow(item.id, 'price', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-white border border-slate-200 rounded-xl font-mono text-[#011635] outline-none focus:border-[#011635]"
+                          />
+                        </div>
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-xs">
+                          <span className="text-slate-500 font-semibold">Line Total</span>
+                          <span className="font-mono font-extrabold text-[#011635]">
+                            AED {(parseFloat(item.total) || ((parseFloat(item.quantity) || 1) * (parseFloat(item.price) || 0))).toLocaleString('en-US', {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  />
+                  <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl bg-white">
                     <table className="w-full min-w-[750px] text-left text-xs">
                       <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
@@ -1684,9 +1769,231 @@ export default function CommercialOfferView({
       {viewMode === 'list' && (
         <>
           {/* ============================================================== */}
-          {/* 1. TOP FILTER CARD (Matching Image 2: 3 Rows, 4 Columns)       */}
+          {/* MOBILE-ONLY VIEW (< 768px) — White & Dark Blue (#011635)       */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={handleResetFilters}
+              activeExtraCount={
+                (filterDateRange ? 1 : 0) +
+                (filterQuotationType !== 'Select Quotation Type' ? 1 : 0) +
+                (filterBizOpp !== 'Select' ? 1 : 0) +
+                (filterOpportunity !== 'Select Opportunity' ? 1 : 0) +
+                (filterProductService !== 'Select Product/Service' ? 1 : 0) +
+                (filterStage !== 'All Stages' ? 1 : 0)
+              }
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Select Owner
+                    </label>
+                    <select
+                      value={filterOwner}
+                      onChange={(e) => { setFilterOwner(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All Owners">All Owners</option>
+                      {ownerOptions.map((owner) => (
+                        <option key={`mob-q-own-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Customer
+                    </label>
+                    <select
+                      value={filterCustomer}
+                      onChange={(e) => { setFilterCustomer(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Customer">Select Customer</option>
+                      {customers.map((c) => (
+                        <option key={`mob-q-cust-${c.name}`} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Status
+                    </label>
+                    <select
+                      value={filterStatus}
+                      onChange={(e) => { setFilterStatus(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All">All</option>
+                      <option value="Draft">Draft</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Approved">Approved</option>
+                      <option value="Negotiation">Negotiation</option>
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Quotation Date
+                    </label>
+                    <input
+                      type="text"
+                      value={filterDateRange}
+                      onChange={(e) => setFilterDateRange(e.target.value)}
+                      placeholder="e.g. 16-11-2026"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Quotation Type
+                    </label>
+                    <select
+                      value={filterQuotationType}
+                      onChange={(e) => { setFilterQuotationType(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Quotation Type">Select Quotation Type</option>
+                      <option value="File Upload">File Upload</option>
+                      <option value="Standard Quotation">Standard Quotation</option>
+                      <option value="Revised Proposal">Revised Proposal</option>
+                      <option value="Tender Bid">Tender Bid</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Select Opportunity
+                    </label>
+                    <select
+                      value={filterOpportunity}
+                      onChange={(e) => setFilterOpportunity(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="Select Opportunity">Select Opportunity</option>
+                      {availableOpportunities.map((opp) => (
+                        <option key={`mob-f-opp-${opp.code || opp.name}`} value={opp.name}>
+                          {opp.code ? `${opp.code} - ` : ''}{opp.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Opportunity Stage
+                    </label>
+                    <select
+                      value={filterStage}
+                      onChange={(e) => { setFilterStage(e.target.value); setCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="All Stages">All Stages</option>
+                      <option value="Discovery">Discovery</option>
+                      <option value="Proposal">Proposal</option>
+                      <option value="Negotiation">Negotiation</option>
+                      <option value="Closed Won">Closed Won</option>
+                    </select>
+                  </div>
+                </>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={FileText}
+                title="Quotation List"
+                countLabel={`${filteredList.length} ${filteredList.length === 1 ? 'Quote' : 'Quotes'}`}
+                primaryAction={{
+                  label: '+ QUOTATION',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: handleOpenAddQuotation
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={rowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setRowsPerPage(val);
+                  setCurrentPage(1);
+                }}
+                searchValue={searchQuery}
+                onSearchChange={(val) => {
+                  setSearchQuery(val);
+                  setCurrentPage(1);
+                }}
+                searchPlaceholder="Search Quotation..."
+              />
+
+              <MobileCompactTable
+                rows={pagedList}
+                startIndex={(currentPage - 1) * rowsPerPage}
+                detailsLabel="Quote / Customer"
+                valueLabel="Total (AED)"
+                statusLabel="Status"
+                emptyText="No quotations found matching the selected filters."
+                onRowTitleClick={(item) => handleOpenView(item)}
+                renderPrimaryTitle={(item) => item.quotationNo || 'Quotation'}
+                renderSubtitle={(item) => item.customer || item.opportunity || 'Customer'}
+                renderMeta={(item) => `${item.owner || 'Al Zaydan'} • ${item.date || ''}`}
+                renderValue={(item) => item.total || item.amount || 'AED 0.00'}
+                renderStatus={(item) => (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold truncate max-w-full ${
+                      item.status === 'Approved'
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : item.status === 'Pending'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-[#011635]/8 text-[#011635]'
+                    }`}
+                  >
+                    {item.status || 'Draft'}
+                  </span>
+                )}
+                getActions={(item) => [
+                  {
+                    label: 'View Quotation',
+                    icon: <BookOpen className="w-4 h-4" />,
+                    onClick: () => handleOpenView(item)
+                  },
+                  {
+                    label: 'Edit Quotation',
+                    icon: <Edit3 className="w-4 h-4" />,
+                    onClick: () => handleOpenEdit(item)
+                  },
+                  {
+                    label: 'Print / PDF',
+                    icon: <Printer className="w-4 h-4" />,
+                    onClick: () => handleOpenPdfPreview(item)
+                  },
+                  {
+                    label: 'Delete',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDelete(item.id, item.quotationNo)
+                  }
+                ]}
+              />
+
+              {filteredList.length > 0 && (
+                <MobilePaginationBar
+                  totalItems={filteredList.length}
+                  currentPage={currentPage}
+                  rowsPerPage={rowsPerPage}
+                  onPageChange={setCurrentPage}
+                />
+              )}
+            </div>
+          </div>
+
+          {/* ============================================================== */}
+          {/* 1. TOP FILTER CARD (Desktop >= 768px — 100% Untouched)        */}
+          {/* ============================================================== */}
+          <div className="hidden md:block bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
             {/* Row 1: Select Owner | Quotation Date | Select Quotation Type | Status */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
@@ -1879,9 +2186,9 @@ export default function CommercialOfferView({
           </div>
 
           {/* ============================================================== */}
-          {/* 2. TABLE CONTAINER (Matching Image 2: Header + Shows + Table)   */}
+          {/* 2. TABLE CONTAINER (Desktop >= 768px — 100% Untouched)        */}
           {/* ============================================================== */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {/* Action Header: 📄 Quotation + [+ QUOTATION] */}
             <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/40">
               <div className="flex items-center gap-2">

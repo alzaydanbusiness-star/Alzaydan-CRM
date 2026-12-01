@@ -12,6 +12,7 @@ import CommercialOfferView from './CommercialOfferView';
 import SalesOrderView from './SalesOrderView';
 import TaxInvoiceView from './TaxInvoiceView';
 import ReceiptView from './ReceiptView';
+import { MobileSalesBottomNav } from '../../../components/mobile/MobileListPrimitives';
 
 export default function SalesView({
   transactions = [],
@@ -34,7 +35,12 @@ export default function SalesView({
   navResetNonce = 0
 }) {
   const [localResetNonce, setLocalResetNonce] = React.useState(0);
+  const [childViewMode, setChildViewMode] = React.useState('list');
   const resetKey = navResetNonce + localResetNonce;
+
+  React.useEffect(() => {
+    setChildViewMode('list');
+  }, [activeSubTab, resetKey]);
 
   const countOpp = opportunities.length;
   const countCommercialOffers = quotations.length;
@@ -50,12 +56,19 @@ export default function SalesView({
     { id: 'Receipt', label: 'Receipt', count: countReceipts, icon: BadgeDollarSign }
   ];
 
+  const handleSelectSalesTab = (tabId) => {
+    setActiveSubTab(tabId);
+    setLocalResetNonce((n) => n + 1);
+    setChildViewMode('list');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${childViewMode === 'list' ? 'pb-20 md:pb-0' : ''}`}>
       {/* ============================================================== */}
-      {/* TOP COMMERCIAL SUB-NAV RIBBON (5 Active Commercial Sections)    */}
+      {/* TOP COMMERCIAL SUB-NAV RIBBON (Desktop & Tablet Only)          */}
       {/* ============================================================== */}
-      <div className="bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-2xs flex items-center justify-between gap-3 overflow-x-auto">
+      <div className="hidden md:flex bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-2xs items-center justify-between gap-3 overflow-x-auto">
         <div className="flex items-center gap-1.5 overflow-x-auto">
           {salesTabs.map((tab) => {
             const Icon = tab.icon;
@@ -69,11 +82,7 @@ export default function SalesView({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => {
-                  setActiveSubTab(tab.id);
-                  setLocalResetNonce((n) => n + 1);
-                  window.scrollTo({ top: 0, behavior: 'auto' });
-                }}
+                onClick={() => handleSelectSalesTab(tab.id)}
                 className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0 ${
                   isActive
                     ? 'bg-[#011635] text-white shadow-xs'
@@ -112,6 +121,7 @@ export default function SalesView({
           opportunities={opportunities}
           setOpportunities={setOpportunities}
           resetKey={resetKey}
+          onViewModeChange={setChildViewMode}
         />
       )}
 
@@ -128,6 +138,7 @@ export default function SalesView({
           setQuotations={setQuotations}
           onNavigateOpportunity={() => setActiveSubTab('Opportunity')}
           resetKey={resetKey}
+          onViewModeChange={setChildViewMode}
         />
       )}
 
@@ -144,6 +155,7 @@ export default function SalesView({
           orders={orders}
           setOrders={setOrders}
           resetKey={resetKey}
+          onViewModeChange={setChildViewMode}
         />
       )}
 
@@ -160,6 +172,7 @@ export default function SalesView({
           invoices={invoices}
           setInvoices={setInvoices}
           resetKey={resetKey}
+          onViewModeChange={setChildViewMode}
         />
       )}
 
@@ -177,6 +190,16 @@ export default function SalesView({
           receipts={receipts}
           setReceipts={setReceipts}
           resetKey={resetKey}
+          onViewModeChange={setChildViewMode}
+        />
+      )}
+
+      {/* Mobile-Only Sticky Bottom Sales Pipeline Navigation Bar */}
+      {childViewMode === 'list' && (
+        <MobileSalesBottomNav
+          tabs={salesTabs}
+          activeSubTab={activeSubTab}
+          onSelectTab={handleSelectSalesTab}
         />
       )}
     </div>

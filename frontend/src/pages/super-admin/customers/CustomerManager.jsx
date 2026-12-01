@@ -25,6 +25,13 @@ import {
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
 import {
+  MobileFilterCard,
+  MobileListHeader,
+  MobileTableToolbar,
+  MobileCompactTable,
+  MobilePaginationBar
+} from '../../../components/mobile/MobileListPrimitives';
+import {
   fetchCustomersFromApi,
   saveCustomerToApi,
   deleteCustomerFromApi,
@@ -936,8 +943,209 @@ export default function CustomerManager({
             </button>
           </div>
 
-          {/* Customer Top Filter Card (Row 1: 5 cols, Row 2: 3 cols) */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+          {/* Mobile-Only Customer View (< 768px) — White & Dark Blue (#011635) */}
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={handleResetCustFilters}
+              activeExtraCount={
+                (custCampaign !== 'all' ? 1 : 0) +
+                (custKeyCustomer !== 'all' ? 1 : 0) +
+                (custTags ? 1 : 0) +
+                (custAssignedDate ? 1 : 0) +
+                (custNoOrdersAfter ? 1 : 0)
+              }
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Owner
+                    </label>
+                    <select
+                      value={custOwner}
+                      onChange={(e) => { setCustOwner(e.target.value); setCustCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All Owners</option>
+                      {availableOwners.map((owner) => (
+                        <option key={`mob-cu-own-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Industry Type
+                    </label>
+                    <select
+                      value={custIndustry}
+                      onChange={(e) => { setCustIndustry(e.target.value); setCustCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All Industry</option>
+                      <option value="Commercial Trading">Commercial Trading</option>
+                      <option value="Freight & Supply Chain">Freight & Supply Chain</option>
+                      <option value="Property & Assets">Property & Assets</option>
+                      <option value="Energy & Utilities">Energy & Utilities</option>
+                      <option value="Technical Contracting">Technical Contracting</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Source
+                    </label>
+                    <select
+                      value={custSource}
+                      onChange={(e) => { setCustSource(e.target.value); setCustCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">Select</option>
+                      <option value="Referral">Referral</option>
+                      <option value="Direct">Direct</option>
+                      <option value="Tender">Tender</option>
+                      <option value="Inbound">Inbound</option>
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Campaign
+                    </label>
+                    <select
+                      value={custCampaign}
+                      onChange={(e) => { setCustCampaign(e.target.value); setCustCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">Select</option>
+                      <option value="Q4 Industrial Expo">Q4 Industrial Expo</option>
+                      <option value="JAFZA Outreach">JAFZA Outreach</option>
+                      <option value="Direct">Direct</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Key Customer?
+                    </label>
+                    <select
+                      value={custKeyCustomer}
+                      onChange={(e) => { setCustKeyCustomer(e.target.value); setCustCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All</option>
+                      <option value="Yes">Yes</option>
+                      <option value="No">No</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Tags
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Select tags"
+                      value={custTags}
+                      onChange={(e) => setCustTags(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    />
+                  </div>
+                </>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={Building}
+                title="Customer List"
+                countLabel={`${filteredCustomers.length} ${filteredCustomers.length === 1 ? 'Account' : 'Accounts'}`}
+                secondaryActions={[
+                  {
+                    label: 'Assign',
+                    icon: <UserCheck className="w-3.5 h-3.5" />,
+                    onClick: () => setIsAssignCustModalOpen(true)
+                  },
+                  {
+                    label: 'Upload',
+                    icon: <UploadCloud className="w-3.5 h-3.5" />,
+                    onClick: () => setIsUploadCustModalOpen(true)
+                  }
+                ]}
+                primaryAction={{
+                  label: '+ Customer',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: () => {
+                    setAddCustomerForm(initialAddCustomerForm);
+                    setCustViewMode('create');
+                  }
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={custRowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setCustRowsPerPage(val);
+                  setCustCurrentPage(1);
+                }}
+                searchValue={custSearchQuery}
+                onSearchChange={(val) => {
+                  setCustSearchQuery(val);
+                  setCustCurrentPage(1);
+                }}
+                searchPlaceholder="Search Customer..."
+              />
+
+              <MobileCompactTable
+                rows={pagedCustomers}
+                startIndex={(custCurrentPage - 1) * custRowsPerPage}
+                detailsLabel="Customer / Contact"
+                valueLabel="Outstanding"
+                statusLabel="Enquiries"
+                emptyText="No customers found matching the selected filters."
+                onRowTitleClick={(cust) => setSelectedCustDetail(cust)}
+                renderPrimaryTitle={(cust) => cust.name || 'Customer'}
+                renderSubtitle={(cust) =>
+                  `${cust.primaryContact || ''}${cust.contactPhone ? ` • ${cust.contactPhone}` : ''}`
+                }
+                renderMeta={(cust) => `${cust.owner || 'Unassigned'} • ${cust.date || ''}`}
+                renderValue={(cust) => cust.outstanding || 'AED 0.00'}
+                renderStatus={(cust) => (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#011635]/8 text-[#011635] truncate max-w-full">
+                    {cust.openEnquiries || '0'}
+                  </span>
+                )}
+                getActions={(cust) => [
+                  {
+                    label: 'View Account',
+                    icon: <Eye className="w-4 h-4" />,
+                    onClick: () => setSelectedCustDetail(cust)
+                  },
+                  {
+                    label: 'Edit Details',
+                    icon: <Edit3 className="w-4 h-4" />,
+                    onClick: () => toast.info(`Editing account "${cust.name}"`)
+                  },
+                  {
+                    label: 'Delete Account',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDeleteCustomer(cust.id, cust.name)
+                  }
+                ]}
+              />
+
+              <MobilePaginationBar
+                totalItems={filteredCustomers.length}
+                currentPage={custCurrentPage}
+                rowsPerPage={custRowsPerPage}
+                onPageChange={setCustCurrentPage}
+              />
+            </div>
+          </div>
+
+          {/* Customer Top Filter Card (Desktop >= 768px — 100% Untouched) */}
+          <div className="hidden md:block bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
             {/* Row 1: Owner | Campaign | Industry Type | Key Customer? | Source */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
               <div>
@@ -1085,8 +1293,8 @@ export default function CustomerManager({
             </div>
           </div>
 
-          {/* Customer Table Container */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          {/* Customer Table Container (Desktop >= 768px — 100% Untouched) */}
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {/* Header: [🔴 N] Customer List + Action Buttons */}
             <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/40">
               <div className="flex items-center gap-2">
@@ -1346,8 +1554,175 @@ export default function CustomerManager({
       {/* ============================================================== */}
       {currentTab === 'Contact' && (
         <div className="space-y-4">
-          {/* Contact Filter Card (4 Columns matching Image 2) */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
+          {/* Mobile-Only Contact View (< 768px) — White & Dark Blue (#011635) */}
+          <div className="md:hidden space-y-3">
+            <MobileFilterCard
+              onResetFilters={handleResetContFilters}
+              activeExtraCount={contCampaign !== 'all' ? 1 : 0}
+              primaryFilters={
+                <>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Contact Owner
+                    </label>
+                    <select
+                      value={contOwner}
+                      onChange={(e) => { setContOwner(e.target.value); setContCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">All Owners</option>
+                      {availableOwners.map((owner) => (
+                        <option key={`mob-co-own-${owner}`} value={owner}>
+                          {owner}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Customer
+                    </label>
+                    <select
+                      value={contCustomer}
+                      onChange={(e) => { setContCustomer(e.target.value); setContCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">Select Company</option>
+                      {customerCompanyNames.map((name) => (
+                        <option key={`mob-co-cust-${name}`} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                      Designation
+                    </label>
+                    <select
+                      value={contDesignation}
+                      onChange={(e) => { setContDesignation(e.target.value); setContCurrentPage(1); }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                    >
+                      <option value="all">Select Designation</option>
+                      {contactDesignations.map((desig) => (
+                        <option key={`mob-co-des-${desig}`} value={desig}>
+                          {desig}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              }
+              extraFilters={
+                <div>
+                  <label className="block text-[11px] font-bold text-[#011635] mb-1">
+                    Campaign
+                  </label>
+                  <select
+                    value={contCampaign}
+                    onChange={(e) => { setContCampaign(e.target.value); setContCurrentPage(1); }}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
+                  >
+                    <option value="all">Select Campaign</option>
+                    <option value="Q4 Industrial Expo">Q4 Industrial Expo</option>
+                    <option value="JAFZA Outreach">JAFZA Outreach</option>
+                    <option value="Direct">Direct</option>
+                  </select>
+                </div>
+              }
+            />
+
+            <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs space-y-3">
+              <MobileListHeader
+                icon={User}
+                title="Contact List"
+                countLabel={`${filteredContacts.length} ${filteredContacts.length === 1 ? 'Contact' : 'Contacts'}`}
+                secondaryActions={[
+                  {
+                    label: 'Assign Contact',
+                    icon: <UserCheck className="w-3.5 h-3.5" />,
+                    onClick: () => setIsAssignContModalOpen(true)
+                  },
+                  {
+                    label: 'Upload Contact',
+                    icon: <UploadCloud className="w-3.5 h-3.5" />,
+                    onClick: () => setIsUploadContModalOpen(true)
+                  }
+                ]}
+                primaryAction={{
+                  label: '+ Contact',
+                  icon: <Plus className="w-3.5 h-3.5" />,
+                  onClick: () => {
+                    setContFormData(initialContFormData);
+                    setContViewMode('create');
+                  }
+                }}
+              />
+
+              <MobileTableToolbar
+                rowsPerPage={contRowsPerPage}
+                onRowsPerPageChange={(val) => {
+                  setContRowsPerPage(val);
+                  setContCurrentPage(1);
+                }}
+                searchValue={contSearchQuery}
+                onSearchChange={(val) => {
+                  setContSearchQuery(val);
+                  setContCurrentPage(1);
+                }}
+                searchPlaceholder="Search Contact..."
+              />
+
+              <MobileCompactTable
+                rows={pagedContacts}
+                startIndex={(contCurrentPage - 1) * contRowsPerPage}
+                detailsLabel="Contact / Company"
+                valueLabel="Mobile"
+                statusLabel="Owner"
+                emptyText="No contacts found."
+                renderPrimaryTitle={(item) => item.name || 'Contact'}
+                renderSubtitle={(item) =>
+                  `${item.customerName || ''}${item.designation ? ` • ${item.designation}` : ''}`
+                }
+                renderMeta={(item) => item.email || ''}
+                renderValue={(item) => item.mobile || '-'}
+                renderStatus={(item) => (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#011635]/8 text-[#011635] truncate max-w-full">
+                    {item.owner || 'Unassigned'}
+                  </span>
+                )}
+                getActions={(item) => [
+                  {
+                    label: 'Call Contact',
+                    icon: <Phone className="w-4 h-4" />,
+                    onClick: () => toast.info(`Calling ${item.mobile}...`)
+                  },
+                  {
+                    label: 'Send Email',
+                    icon: <Mail className="w-4 h-4" />,
+                    onClick: () => toast.info(`Emailing ${item.email}...`)
+                  },
+                  {
+                    label: 'Delete Contact',
+                    icon: <Trash2 className="w-4 h-4" />,
+                    danger: true,
+                    onClick: () => handleDeleteContact(item.id, item.name)
+                  }
+                ]}
+              />
+
+              <MobilePaginationBar
+                totalItems={filteredContacts.length}
+                currentPage={contCurrentPage}
+                rowsPerPage={contRowsPerPage}
+                onPageChange={setContCurrentPage}
+              />
+            </div>
+          </div>
+
+          {/* Contact Filter Card (Desktop >= 768px — 100% Untouched) */}
+          <div className="hidden md:block bg-white rounded-2xl p-5 border border-slate-200/80 shadow-2xs space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
@@ -1432,8 +1807,8 @@ export default function CustomerManager({
             </div>
           </div>
 
-          {/* Contact Table Container */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+          {/* Contact Table Container (Desktop >= 768px — 100% Untouched) */}
+          <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {/* Header: [👤 Contact] + Action Buttons */}
             <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/40">
               <div className="flex items-center gap-2">
