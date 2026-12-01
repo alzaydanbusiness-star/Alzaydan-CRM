@@ -107,7 +107,7 @@ export function MobileListHeader({
               type="button"
               onClick={primaryAction.onClick}
               disabled={primaryAction.disabled}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#011635] text-white text-xs font-bold shadow-xs hover:bg-[#02214e] transition cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50"
             >
               {primaryAction.icon}
               <span>{primaryAction.label}</span>
@@ -124,7 +124,7 @@ export function MobileListHeader({
               type="button"
               onClick={act.onClick}
               disabled={act.disabled}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white border border-[#011635]/25 text-[#011635] text-xs font-bold hover:bg-[#011635]/5 transition cursor-pointer disabled:opacity-50 truncate"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 truncate"
             >
               {act.icon}
               <span className="truncate">{act.label}</span>
@@ -135,7 +135,7 @@ export function MobileListHeader({
               type="button"
               onClick={primaryAction.onClick}
               disabled={primaryAction.disabled}
-              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#011635] text-white text-xs font-bold shadow-xs hover:bg-[#02214e] transition cursor-pointer disabled:opacity-50 truncate ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 truncate ${
                 secondaryActions.length % 2 === 0 ? 'col-span-2' : ''
               }`}
             >
@@ -470,13 +470,13 @@ export function MobilePaginationBar({
 
 /**
  * Sticky bottom navigation bar shown only on mobile (< 768px) inside SalesView,
- * styled in crisp White (#FFFFFF) + Dark Blue (#011635) active pill.
+ * styled in Dark Blue (#011635) matching the Sidebar + Crisp White active pill.
  */
 export function MobileSalesBottomNav({ tabs = [], activeSubTab, onSelectTab }) {
   return (
     <nav
       aria-label="Sales Navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(1,22,53,0.08)] px-1.5 py-1.5"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#011635] border-t border-[#03234d] shadow-[0_-4px_20px_rgba(1,22,53,0.18)] px-1.5 py-1.5"
     >
       <div className="grid grid-cols-5 gap-1">
         {tabs.map((tab) => {
@@ -499,13 +499,13 @@ export function MobileSalesBottomNav({ tabs = [], activeSubTab, onSelectTab }) {
               onClick={() => onSelectTab(tab.id)}
               className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-[#011635] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#011635] hover:bg-slate-50'
+                  ? 'bg-white text-[#011635] shadow-xs'
+                  : 'text-slate-300 hover:text-white hover:bg-white/10'
               }`}
             >
               <Icon
                 className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-white' : 'text-[#011635]/70'
+                  isActive ? 'text-[#011635]' : 'text-slate-300'
                 }`}
               />
               <span className="text-[10px] font-bold leading-tight truncate max-w-full">
