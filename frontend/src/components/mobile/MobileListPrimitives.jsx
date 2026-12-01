@@ -470,13 +470,13 @@ export function MobilePaginationBar({
 
 /**
  * Sticky bottom navigation bar shown only on mobile (< 768px) inside SalesView,
- * styled in Dark Blue (#011635) matching the Sidebar + Crisp White active pill.
+ * styled as a clean White (#FFFFFF) bar with Dark Blue (#011635) active pill & crisp #011635 inactive icons/labels.
  */
 export function MobileSalesBottomNav({ tabs = [], activeSubTab, onSelectTab }) {
   return (
     <nav
       aria-label="Sales Navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#011635] border-t border-[#03234d] shadow-[0_-4px_20px_rgba(1,22,53,0.18)] px-1.5 py-1.5"
+      className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(1,22,53,0.08)] px-1.5 py-1.5"
     >
       <div className="grid grid-cols-5 gap-1">
         {tabs.map((tab) => {
@@ -499,13 +499,13 @@ export function MobileSalesBottomNav({ tabs = [], activeSubTab, onSelectTab }) {
               onClick={() => onSelectTab(tab.id)}
               className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-white text-[#011635] shadow-xs'
-                  : 'text-slate-300 hover:text-white hover:bg-white/10'
+                  ? 'bg-[#011635] text-white shadow-xs'
+                  : 'text-[#011635] hover:bg-slate-50'
               }`}
             >
               <Icon
                 className={`w-4 h-4 shrink-0 ${
-                  isActive ? 'text-[#011635]' : 'text-slate-300'
+                  isActive ? 'text-white' : 'text-[#011635]'
                 }`}
               />
               <span className="text-[10px] font-bold leading-tight truncate max-w-full">
