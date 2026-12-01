@@ -12,6 +12,12 @@ import CommercialOfferView from './CommercialOfferView';
 import SalesOrderView from './SalesOrderView';
 import TaxInvoiceView from './TaxInvoiceView';
 import ReceiptView from './ReceiptView';
+import {
+  fetchQuotationsFromApi,
+  fetchOrdersFromApi,
+  fetchInvoicesFromApi,
+  fetchReceiptsFromApi
+} from '../../../api/crmApi';
 
 export default function SalesView({
   transactions = [],
@@ -24,34 +30,46 @@ export default function SalesView({
   activeSubTab = 'Opportunity',
   setActiveSubTab
 }) {
-  // Subtab counts synced with live localStorage and deletions
-  const [syncTick, setSyncTick] = React.useState(0);
+  // Subtab counts synced directly with Cloudflare D1 (Zero Mock Counts)
+  const [counts, setCounts] = React.useState({
+    quotations: 0,
+    orders: 0,
+    invoices: 0,
+    receipts: 0
+  });
+
   React.useEffect(() => {
-    const handleSync = () => setSyncTick((t) => t + 1);
-    window.addEventListener('alzaydan_sales_sync', handleSync);
-    window.addEventListener('alzaydan_quotation_updated', handleSync);
+    const refreshCounts = () => {
+      Promise.all([
+        fetchQuotationsFromApi().catch(() => []),
+        fetchOrdersFromApi().catch(() => []),
+        fetchInvoicesFromApi().catch(() => []),
+        fetchReceiptsFromApi().catch(() => [])
+      ]).then(([quots, ords, invs, recs]) => {
+        setCounts({
+          quotations: Array.isArray(quots) ? quots.length : 0,
+          orders: Array.isArray(ords) ? ords.length : 0,
+          invoices: Array.isArray(invs) ? invs.length : 0,
+          receipts: Array.isArray(recs) ? recs.length : 0
+        });
+      });
+    };
+    refreshCounts();
+    window.addEventListener('alzaydan_sales_sync', refreshCounts);
+    window.addEventListener('alzaydan_quotation_updated', refreshCounts);
+    window.addEventListener('alzaydan_order_updated', refreshCounts);
     return () => {
-      window.removeEventListener('alzaydan_sales_sync', handleSync);
-      window.removeEventListener('alzaydan_quotation_updated', handleSync);
+      window.removeEventListener('alzaydan_sales_sync', refreshCounts);
+      window.removeEventListener('alzaydan_quotation_updated', refreshCounts);
+      window.removeEventListener('alzaydan_order_updated', refreshCounts);
     };
   }, []);
 
-  const getLiveCount = (key, fallbackDef = 0) => {
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed.length;
-      }
-    } catch {}
-    return fallbackDef;
-  };
-
   const countOpp = opportunities.length;
-  const countCommercialOffers = getLiveCount('alzaydan_crm_quotations', 1);
-  const countSalesOrders = getLiveCount('alzaydan_crm_orders', 0);
-  const countTaxInvoices = getLiveCount('alzaydan_crm_invoices', 1);
-  const countReceipts = getLiveCount('alzaydan_crm_receipts', 1);
+  const countCommercialOffers = counts.quotations;
+  const countSalesOrders = counts.orders;
+  const countTaxInvoices = counts.invoices;
+  const countReceipts = counts.receipts;
 
   const salesTabs = [
     { id: 'Opportunity', label: 'Opportunity', count: countOpp, icon: KeyRound },

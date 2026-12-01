@@ -25,6 +25,14 @@ import {
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
+import {
+  fetchOrdersFromApi,
+  saveOrderToApi,
+  deleteOrderFromApi,
+  fetchOpportunitiesFromApi,
+  fetchQuotationsFromApi,
+  fetchLeadsFromApi
+} from '../../../api/crmApi';
 
 export default function SalesOrderView({
   employees = [],
@@ -140,94 +148,50 @@ export default function SalesOrderView({
     return list;
   }, [opportunities]);
 
-  // Combined opportunities from props and localStorage
+  // Live Sales Order Data Store (Database-First from Cloudflare D1, Zero Mock Data)
+  const [orders, setOrders] = useState([]);
+  const [apiOpportunities, setApiOpportunities] = useState([]);
+  const [apiQuotations, setApiQuotations] = useState([]);
+  const [apiLeads, setApiLeads] = useState([]);
+
+  useEffect(() => {
+    fetchOrdersFromApi()
+      .then((data) => {
+        if (Array.isArray(data)) setOrders(data);
+      })
+      .catch(() => {});
+    fetchOpportunitiesFromApi()
+      .then((data) => {
+        if (Array.isArray(data)) setApiOpportunities(data);
+      })
+      .catch(() => {});
+    fetchQuotationsFromApi()
+      .then((data) => {
+        if (Array.isArray(data)) setApiQuotations(data);
+      })
+      .catch(() => {});
+    fetchLeadsFromApi()
+      .then((data) => {
+        if (Array.isArray(data)) setApiLeads(data);
+      })
+      .catch(() => {});
+  }, [syncTick]);
+
+  // Combined opportunities from props and Cloudflare D1
   const availableOpportunities = useMemo(() => {
-    let savedList = [];
-    const deletedOpps = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_opp_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_opportunities');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          savedList = parsed.filter((o) => !deletedOpps.includes(o.id) && !deletedOpps.includes(o.code));
-        }
-      }
-    } catch {}
-
     const map = new Map();
-    // Default system opportunity matching CTEQ#7539 / tap / hai (only if not deleted)
-    if (!deletedOpps.includes('CTEQ#7539') && !deletedOpps.includes(7539) && savedList.length === 0 && localStorage.getItem('alzaydan_crm_opportunities') === null) {
-      map.set('CTEQ#7539', {
-        id: 7539,
-        code: 'CTEQ#7539',
-        name: 'tap',
-        customer: 'hai',
-        owner: 'muhammed shibil',
-        amount: 'AED 5,250.00',
-        rawAmount: 5250.0,
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sd44',
-            brand: 'll',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          },
-          {
-            id: 2,
-            itemName: 'glue',
-            itemCode: 'fufu44',
-            brand: 'lp',
-            quantity: 1,
-            price: 3000,
-            total: 3000
-          }
-        ]
-      });
-    }
-
     if (Array.isArray(opportunities)) {
       opportunities.forEach((o) => {
         const key = o.code || o.name || String(o.id);
         if (key) map.set(key, o);
       });
     }
-    savedList.forEach((po) => {
+    apiOpportunities.forEach((po) => {
       const key = po.code || po.name || String(po.id);
       if (key) map.set(key, po);
     });
-
     return Array.from(map.values());
-  }, [opportunities, syncTick]);
-
-  // Live Sales Order Data Store (Safely initialized, preserving existing data and deletion status)
-  const [orders, setOrders] = useState(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_orders');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_order_ids') || '[]');
-          return parsed.filter((o) => !deleted.includes(o.id) && !deleted.includes(o.orderNo));
-        }
-      }
-    } catch {}
-    return [];
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('alzaydan_crm_orders', JSON.stringify(orders));
-    } catch {}
-  }, [orders]);
+  }, [opportunities, apiOpportunities]);
 
   // Full Add Order Form State (Matching Reference Image 3 with user adjustments)
   const [addOrderForm, setAddOrderForm] = useState({
@@ -267,162 +231,19 @@ export default function SalesOrderView({
     products: []
   });
 
-  // Live Quotations with default fallback (CTSQ#4340 matching hai)
+  // Live Quotations from Cloudflare D1 (Zero Mock Data)
   const availableQuotations = useMemo(() => {
-    let savedList = [];
-    const deletedQuots = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_quot_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_quotations');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          savedList = parsed.filter((q) => !deletedQuots.includes(q.id) && !deletedQuots.includes(q.quotationNo));
-        }
-      }
-    } catch {}
-
-    const map = new Map();
-    // Default CTSQ#4340 quotation matching opportunity CTEQ#7539 / tap / hai (available unless explicitly deleted)
-    if (!deletedQuots.includes('CTSQ#4340') && !deletedQuots.includes(1) && !deletedQuots.includes('ctsq#4340')) {
-      map.set('ctsq#4340', {
-        id: 1,
-        quotationNo: 'CTSQ#4340',
-        opportunityCode: 'CTEQ#7539',
-        owner: 'muhammed shibil',
-        ownerAvatarBg: 'bg-[#011635] text-white',
-        date: '16-11-2026',
-        opportunity: 'tap',
-        customer: 'hai',
-        rawAmount: 5250.0,
-        amount: 'AED 5,250.00',
-        vat: 'AED 262.50',
-        total: 'AED 5,512.50',
-        status: 'Pending',
-        type: 'Supply And Installation',
-        bizOpp: 'New Business',
-        contactPerson: 'Procurement Department',
-        pointOfContact: 'Procurement Department',
-        leadNumber: 'CTEQ#7539',
-        location: 'Dubai / UAE',
-        deliveryMethod: 'Site Delivery UAE',
-        source: 'Direct Inbound',
-        sourceName: 'Commercial Quotation CTSQ#4340',
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sd44',
-            brand: 'll',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          },
-          {
-            id: 2,
-            itemName: 'glue',
-            itemCode: 'fufu44',
-            brand: 'lp',
-            quantity: 1,
-            price: 3000,
-            total: 3000
-          }
-        ]
-      });
-    }
-
-    savedList.forEach((rawQ) => {
-      let q = rawQ;
-      // If quotation is CTSQ#4340 or tap, heal it to customer 'hai' with matching products
-      if (q.quotationNo === 'CTSQ#4340' || (q.opportunity || '').toLowerCase() === 'tap') {
-        q = {
-          ...q,
-          quotationNo: q.quotationNo || 'CTSQ#4340',
-          opportunityCode: q.opportunityCode || 'CTEQ#7539',
-          opportunity: 'tap',
-          customer: 'hai',
-          owner: q.owner === 'shemin' ? 'muhammed shibil' : (q.owner || 'muhammed shibil'),
-          pointOfContact: q.pointOfContact || 'Procurement Department',
-          contactPerson: q.contactPerson || 'Procurement Department',
-          rawAmount: 5250.0,
-          amount: 'AED 5,250.00',
-          vat: 'AED 262.50',
-          total: 'AED 5,512.50',
-          products: [
-            {
-              id: 1,
-              itemName: 'tap',
-              itemCode: 'sd44',
-              brand: 'll',
-              quantity: 1,
-              price: 2000,
-              total: 2000
-            },
-            {
-              id: 2,
-              itemName: 'glue',
-              itemCode: 'fufu44',
-              brand: 'lp',
-              quantity: 1,
-              price: 3000,
-              total: 3000
-            }
-          ]
-        };
-      }
-      const key = String(q.quotationNo || q.quotationNumber || q.id || '').trim().toLowerCase();
-      if (key) map.set(key, q);
-    });
-
-    // Also include quotations linked to available opportunities so any opportunity quote appears
-    availableOpportunities.forEach((opp) => {
-      const qCode = opp.quotationNo || (opp.code ? `CTSQ#${String(opp.code).replace(/[^0-9]/g, '') || '4340'}` : null);
-      if (qCode && !deletedQuots.includes(qCode) && !deletedQuots.includes(qCode.toLowerCase())) {
-        const key = qCode.trim().toLowerCase();
-        if (!map.has(key)) {
-          map.set(key, {
-            id: `quot-from-${opp.id || opp.code}`,
-            quotationNo: qCode,
-            opportunityCode: opp.code,
-            owner: opp.owner || 'muhammed shibil',
-            opportunity: opp.name || opp.title || 'tap',
-            customer: opp.customer || opp.customerName || 'hai',
-            rawAmount: opp.rawAmount || 5250.0,
-            amount: opp.amount || 'AED 5,250.00',
-            vat: opp.vat || 'AED 262.50',
-            total: opp.total || 'AED 5,512.50',
-            products: opp.products || [],
-            pointOfContact: opp.contactPerson || opp.pointOfContact || 'Procurement Department'
-          });
-        }
-      }
-    });
-
-    return Array.from(map.values());
-  }, [syncTick, availableOpportunities]);
+    return apiQuotations;
+  }, [apiQuotations]);
 
   const availableLeads = useMemo(() => {
-    let list = Array.isArray(leads) ? [...leads] : [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_leads');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((pl) => {
-            if (!list.some((l) => (l.leadCode && l.leadCode === pl.leadCode) || (l.id && l.id === pl.id))) {
-              list.push(pl);
-            }
-          });
-        }
-      }
-    } catch {}
-    return list;
-  }, [leads, syncTick]);
+    const map = new Map();
+    if (Array.isArray(leads)) {
+      leads.forEach((l) => map.set(l.leadCode || String(l.id), l));
+    }
+    apiLeads.forEach((pl) => map.set(pl.leadCode || String(pl.id), pl));
+    return Array.from(map.values());
+  }, [leads, apiLeads]);
 
   // Combined customers list from props, localStorage, quotations, opportunities, and leads
   const allCustomers = useMemo(() => {
@@ -1187,42 +1008,47 @@ export default function SalesOrderView({
 
     if (editingOrderId) {
       setOrders((prev) =>
-        prev.map((o) =>
-          o.id === editingOrderId
-            ? {
-                ...o,
-                orderNo: addOrderForm.orderNumber.trim() || o.orderNo,
-                owner: addOrderForm.orderOwner || o.owner,
-                orderDate: addOrderForm.orderDate || o.orderDate,
-                details: addOrderForm.orderTitle.trim(),
-                customer: addOrderForm.customerName,
-                category: addOrderForm.type || o.category,
-                orderStatus: addOrderForm.orderStatus || o.orderStatus,
-                rawAmount: rawAmt,
-                amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                receivable: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                campaign: addOrderForm.campaign || o.campaign,
-                bizOpp: addOrderForm.businessOpportunity || o.bizOpp,
-                comments: addOrderForm.comments,
-                pointOfContact: addOrderForm.pointOfContact,
-                contactPerson: addOrderForm.contactPerson,
-                leadNumber: addOrderForm.leadNumber,
-                opportunityNumber: addOrderForm.opportunityNumber || '',
-                commercialOfferNumber: addOrderForm.commercialOfferNumber,
-                source: addOrderForm.source,
-                sourceName: addOrderForm.sourceName,
-                location: addOrderForm.location,
-                deliveryMethod: addOrderForm.deliveryMethod,
-                products: addOrderForm.products || o.products || []
-              }
-            : o
-        )
+        prev.map((o) => {
+          if (o.id === editingOrderId) {
+            const updatedOrder = {
+              ...o,
+              orderNo: addOrderForm.orderNumber.trim() || o.orderNo,
+              owner: addOrderForm.orderOwner || o.owner,
+              orderDate: addOrderForm.orderDate || o.orderDate,
+              details: addOrderForm.orderTitle.trim(),
+              customer: addOrderForm.customerName,
+              category: addOrderForm.type || o.category,
+              orderStatus: addOrderForm.orderStatus || o.orderStatus,
+              rawAmount: rawAmt,
+              amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              receivable: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              campaign: addOrderForm.campaign || o.campaign,
+              bizOpp: addOrderForm.businessOpportunity || o.bizOpp,
+              comments: addOrderForm.comments,
+              pointOfContact: addOrderForm.pointOfContact,
+              contactPerson: addOrderForm.contactPerson,
+              leadNumber: addOrderForm.leadNumber,
+              opportunityNumber: addOrderForm.opportunityNumber || '',
+              commercialOfferNumber: addOrderForm.commercialOfferNumber,
+              source: addOrderForm.source,
+              sourceName: addOrderForm.sourceName,
+              location: addOrderForm.location,
+              deliveryMethod: addOrderForm.deliveryMethod,
+              products: addOrderForm.products || o.products || []
+            };
+            saveOrderToApi(updatedOrder)
+              .then(() => {
+                window.dispatchEvent(new Event('alzaydan_order_updated'));
+                window.dispatchEvent(new Event('alzaydan_sales_sync'));
+              })
+              .catch(() => toast.error('Failed to update order in database'));
+            return updatedOrder;
+          }
+          return o;
+        })
       );
-      try {
-        window.dispatchEvent(new Event('alzaydan_order_updated'));
-      } catch {}
       toast.success(`Sales Order "${addOrderForm.orderNumber.trim()}" updated successfully!`);
       setEditingOrderId(null);
       setViewMode('list');
@@ -1230,9 +1056,9 @@ export default function SalesOrderView({
     }
 
     const newOrder = {
-      id: Date.now(),
+      id: `ord-${Date.now()}`,
       orderNo: addOrderForm.orderNumber.trim() || `CTSO#${3954 + orders.length}`,
-      owner: addOrderForm.orderOwner || 'shemin',
+      owner: addOrderForm.orderOwner || 'Super Admin',
       ownerAvatarBg: 'bg-[#011635] text-white',
       orderDate: addOrderForm.orderDate || '16-11-2026',
       details: addOrderForm.orderTitle.trim(),
@@ -1262,14 +1088,12 @@ export default function SalesOrderView({
 
     const updatedList = [newOrder, ...orders];
     setOrders(updatedList);
-    try {
-      localStorage.setItem('alzaydan_crm_orders', JSON.stringify(updatedList));
-      const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_order_ids') || '[]');
-      const cleanDeleted = deleted.filter((d) => d !== newOrder.id && d !== newOrder.orderNo);
-      localStorage.setItem('alzaydan_deleted_order_ids', JSON.stringify(cleanDeleted));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-      window.dispatchEvent(new Event('alzaydan_order_updated'));
-    } catch {}
+    saveOrderToApi(newOrder)
+      .then(() => {
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+        window.dispatchEvent(new Event('alzaydan_order_updated'));
+      })
+      .catch(() => toast.error('Failed to save sales order to database'));
     toast.success(`Sales Order "${newOrder.orderNo}" created successfully!`);
     setViewMode('list');
 
@@ -1298,14 +1122,12 @@ export default function SalesOrderView({
   const handleDelete = (id, no) => {
     const updated = orders.filter((i) => i.id !== id && i.orderNo !== no);
     setOrders(updated);
-    try {
-      localStorage.setItem('alzaydan_crm_orders', JSON.stringify(updated));
-      const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_order_ids') || '[]');
-      if (id && !deleted.includes(id)) deleted.push(id);
-      if (no && !deleted.includes(no)) deleted.push(no);
-      localStorage.setItem('alzaydan_deleted_order_ids', JSON.stringify(deleted));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
+    deleteOrderFromApi(id || no)
+      .then(() => {
+        window.dispatchEvent(new Event('alzaydan_order_updated'));
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+      })
+      .catch(() => toast.error('Failed to delete sales order from database'));
     if (selectedOrderDetail && (selectedOrderDetail.id === id || selectedOrderDetail.orderNo === no)) {
       setSelectedOrderDetail(null);
       setViewMode('list');

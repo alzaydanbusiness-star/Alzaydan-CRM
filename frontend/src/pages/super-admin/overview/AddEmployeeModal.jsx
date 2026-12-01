@@ -14,7 +14,7 @@ import {
   UserPlus
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createFirebaseUser } from '../../../services/firebaseAuth';
+import { addStoredUser } from '../../../utils/userDirectory';
 
 export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
   const [name, setName] = useState('');
@@ -25,7 +25,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
   const [department, setDepartment] = useState('Sales Team');
   const [roleTier, setRoleTier] = useState('Sales Executive');
   const [target, setTarget] = useState('$450,000');
-  const [phone, setPhone] = useState('+971 50 821 4490');
+  const [phone, setPhone] = useState('');
 
   if (!isOpen) return null;
 
@@ -36,42 +36,45 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
       toast.error('Please enter employee full name');
       return;
     }
+    if (!email.trim()) {
+      toast.error('Please enter employee email address');
+      return;
+    }
+    if (!password.trim() || password.trim().length < 4) {
+      toast.error('Please set a password (at least 4 characters)');
+      return;
+    }
 
-    const generatedEmail = email.trim() || `${name.toLowerCase().trim().replace(/\s+/g, '.')}@alzaydan.com`;
-    const finalPassword = password || 'al@123';
+    const generatedEmail = email.trim().toLowerCase();
+    const finalPassword = password.trim();
+    const normalizedTier = roleTier.toLowerCase().includes('super')
+      ? 'super-admin'
+      : roleTier.toLowerCase().includes('manager')
+        ? 'manager'
+        : roleTier.toLowerCase().includes('lead')
+          ? 'team-lead'
+          : 'staff';
 
     const newEmployee = {
-      id: Date.now(),
+      id: `usr-${Date.now()}`,
       name: name.trim(),
       email: generatedEmail,
       password: finalPassword,
       role: position.trim() || 'Sales Executive',
+      crmProfile: roleTier,
       position: position.trim() || 'Sales Executive',
+      designation: position.trim() || 'Sales Executive',
       department,
-      roleTier,
+      roleTier: normalizedTier,
       phone: phone.trim(),
       target: target.startsWith('$') ? target : `$${target}`,
       sales: '$0',
       status: 'Active'
     };
 
-    // Save to localStorage so they can immediately sign in on the login page!
-    try {
-      const existing = JSON.parse(localStorage.getItem('alzaydan_custom_employees') || '[]');
-      localStorage.setItem('alzaydan_custom_employees', JSON.stringify([newEmployee, ...existing]));
-    } catch {
-      // ignore
-    }
-
-    // Automatically register user in Firebase Authentication & Firestore
-    createFirebaseUser({
-      email: generatedEmail,
-      password: finalPassword,
-      userData: newEmployee
-    }).catch((err) => console.warn('Firebase user creation notice:', err));
-
+    addStoredUser(newEmployee);
     onAddEmployee(newEmployee);
-    toast.success(`Employee "${newEmployee.name}" (${newEmployee.position}) registered with login credentials!`);
+    toast.success(`Employee "${newEmployee.name}" saved to database!`);
 
     // Reset Form
     setName('');
@@ -81,7 +84,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onAddEmployee }) {
     setDepartment('Sales Team');
     setRoleTier('Sales Executive');
     setTarget('$450,000');
-    setPhone('+971 50 821 4490');
+    setPhone('');
     onClose();
   };
 

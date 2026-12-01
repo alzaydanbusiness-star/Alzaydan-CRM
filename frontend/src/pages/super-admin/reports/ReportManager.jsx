@@ -25,8 +25,18 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, syncUsersFromD1 } from '../../../utils/userDirectory';
 import { AlZaydanCrest } from '../../../components/AlZaydanLogo';
+import {
+  fetchOpportunitiesFromApi,
+  fetchQuotationsFromApi,
+  fetchOrdersFromApi,
+  fetchCustomersFromApi,
+  fetchInvoicesFromApi,
+  fetchReceiptsFromApi,
+  fetchInventoryFromApi,
+  fetchLeadsFromApi
+} from '../../../api/crmApi';
 
 export default function ReportManager({ onBack }) {
   const [activeTab, setActiveTab] = useState('list'); // 'list' | 'analytics'
@@ -42,218 +52,46 @@ export default function ReportManager({ onBack }) {
   const [appliedFilterMonthYear, setAppliedFilterMonthYear] = useState('');
   const [isFilterOpen, setIsFilterOpen] = useState(true);
 
-  // Live storage sync ticker to ensure real-time reactive updates
-  const [syncTick, setSyncTick] = useState(0);
+  const [liveOpportunities, setLiveOpportunities] = useState([]);
+  const [liveQuotations, setLiveQuotations] = useState([]);
+  const [liveOrders, setLiveOrders] = useState([]);
+  const [liveCustomers, setLiveCustomers] = useState([]);
+  const [liveInvoices, setLiveInvoices] = useState([]);
+  const [liveReceipts, setLiveReceipts] = useState([]);
+  const [liveInventory, setLiveInventory] = useState([]);
+  const [liveLeads, setLiveLeads] = useState([]);
+  const [liveUsers, setLiveUsers] = useState(() => getStoredUsers());
 
   useEffect(() => {
-    const handleSync = () => setSyncTick((t) => t + 1);
-    window.addEventListener('alzaydan_quotation_updated', handleSync);
-    window.addEventListener('alzaydan_customer_updated', handleSync);
-    window.addEventListener('alzaydan_lead_updated', handleSync);
-    window.addEventListener('alzaydan_user_updated', handleSync);
-    window.addEventListener('alzaydan_opportunity_updated', handleSync);
-    window.addEventListener('storage', handleSync);
+    const loadReportsData = () => {
+      fetchOpportunitiesFromApi().then((d) => Array.isArray(d) && setLiveOpportunities(d)).catch(() => {});
+      fetchQuotationsFromApi().then((d) => Array.isArray(d) && setLiveQuotations(d)).catch(() => {});
+      fetchOrdersFromApi().then((d) => Array.isArray(d) && setLiveOrders(d)).catch(() => {});
+      fetchCustomersFromApi().then((d) => Array.isArray(d) && setLiveCustomers(d)).catch(() => {});
+      fetchInvoicesFromApi().then((d) => Array.isArray(d) && setLiveInvoices(d)).catch(() => {});
+      fetchReceiptsFromApi().then((d) => Array.isArray(d) && setLiveReceipts(d)).catch(() => {});
+      fetchInventoryFromApi().then((d) => Array.isArray(d) && setLiveInventory(d)).catch(() => {});
+      fetchLeadsFromApi().then((d) => Array.isArray(d) && setLiveLeads(d)).catch(() => {});
+      syncUsersFromD1().then((d) => Array.isArray(d) && setLiveUsers(d)).catch(() => {});
+    };
+    loadReportsData();
+    window.addEventListener('alzaydan_quotation_updated', loadReportsData);
+    window.addEventListener('alzaydan_customer_updated', loadReportsData);
+    window.addEventListener('alzaydan_lead_updated', loadReportsData);
+    window.addEventListener('alzaydan_user_updated', loadReportsData);
+    window.addEventListener('alzaydan_opportunity_updated', loadReportsData);
+    window.addEventListener('alzaydan_sales_sync', loadReportsData);
+    window.addEventListener('alzaydan_inventory_updated', loadReportsData);
     return () => {
-      window.removeEventListener('alzaydan_quotation_updated', handleSync);
-      window.removeEventListener('alzaydan_customer_updated', handleSync);
-      window.removeEventListener('alzaydan_lead_updated', handleSync);
-      window.removeEventListener('alzaydan_user_updated', handleSync);
-      window.removeEventListener('alzaydan_opportunity_updated', handleSync);
-      window.removeEventListener('storage', handleSync);
+      window.removeEventListener('alzaydan_quotation_updated', loadReportsData);
+      window.removeEventListener('alzaydan_customer_updated', loadReportsData);
+      window.removeEventListener('alzaydan_lead_updated', loadReportsData);
+      window.removeEventListener('alzaydan_user_updated', loadReportsData);
+      window.removeEventListener('alzaydan_opportunity_updated', loadReportsData);
+      window.removeEventListener('alzaydan_sales_sync', loadReportsData);
+      window.removeEventListener('alzaydan_inventory_updated', loadReportsData);
     };
   }, []);
-
-  // =========================================================================
-  // 1. LIVE CRM DATA EXTRACTION & FALLBACK HEALING (100% Real Al Zaydan Live Data)
-  // =========================================================================
-
-  // Live Opportunities - Strictly User's Real Al Zaydan CRM Data (Matching Opportunity PDF CTEQ#7539 exactly)
-  const liveOpportunities = useMemo(() => {
-    const list = [
-      {
-        id: 1,
-        code: 'CTEQ#7539',
-        opportunityNumber: 'CTEQ#7539',
-        name: 'tap',
-        opportunityTitle: 'tap',
-        customer: 'hai',
-        customerName: 'hai',
-        owner: 'muhammed shibil',
-        opportunityOwner: 'muhammed shibil',
-        rawAmount: 5250,
-        amount: 'AED 5,250.00',
-        stage: 'Enquiry',
-        rating: 'HOT',
-        oppDate: '16-11-2026',
-        opportunityDate: '16-11-2026',
-        closeDate: '16-11-2026',
-        cost: 0,
-        costFormatted: 'AED 0.00',
-        grossProfit: 'AED 5,250.00',
-        products: [
-          { id: 1, itemName: 'tap', itemCode: 'sd44', brand: 'll', quantity: 1, price: 2000, total: 2000 },
-          { id: 2, itemName: 'glue', itemCode: 'fufu44', brand: 'lp', quantity: 1, price: 3000, total: 3000 }
-        ]
-      }
-    ];
-
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_opportunities');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          parsed.forEach((item) => {
-            // Strictly exclude any referral dummy records or mock placeholders
-            const code = item.code || item.opportunityNumber || '';
-            const name = (item.name || item.opportunityTitle || '').toLowerCase();
-            if (
-              code === 'CTEQ#7893' ||
-              name === 'enquiry' ||
-              code === 'CTEQ#7540' ||
-              name.includes('commercial hvac retrofit') ||
-              code === 'CTEQ#7541' ||
-              name.includes('industrial chillers') ||
-              code === 'CTEQ#7542' ||
-              name.includes('cold storage expansion')
-            ) {
-              return;
-            }
-
-            const existingIdx = list.findIndex(
-              (o) => (o.code && o.code === code) || (o.opportunityNumber && o.opportunityNumber === code)
-            );
-            if (existingIdx >= 0) {
-              list[existingIdx] = { ...list[existingIdx], ...item };
-            } else {
-              list.push(item);
-            }
-          });
-        }
-      }
-    } catch {}
-
-    return list;
-  }, [syncTick]);
-
-  // Live Quotations - Strictly User's Real Al Zaydan Live Quotations
-  const liveQuotations = useMemo(() => {
-    const list = [
-      {
-        id: 1,
-        quotationNo: 'CTSQ#4340',
-        opportunityCode: 'CTEQ#7539',
-        opportunity: 'tap',
-        customer: 'hai',
-        owner: 'muhammed shibil',
-        date: '16-11-2026',
-        rawAmount: 5250,
-        amount: 'AED 5,250.00',
-        vat: 'AED 262.50',
-        total: 'AED 5,512.50',
-        status: 'Pending',
-        products: [
-          { id: 1, itemName: 'tap', itemCode: 'sd44', brand: 'll', quantity: 1, price: 2000, total: 2000 },
-          { id: 2, itemName: 'glue', itemCode: 'fufu44', brand: 'lp', quantity: 1, price: 3000, total: 3000 }
-        ]
-      }
-    ];
-
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_quotations');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          parsed.forEach((item) => {
-            const no = item.quotationNo || item.quotationNumber || '';
-            if (no === 'CTSQ#4341' || no === 'CTSQ#4342') return;
-            const idx = list.findIndex((q) => q.quotationNo === no);
-            if (idx >= 0) {
-              list[idx] = { ...list[idx], ...item };
-            } else {
-              list.push(item);
-            }
-          });
-        }
-      }
-    } catch {}
-    return list;
-  }, [syncTick]);
-
-  // Live Sales Orders - Strictly User's Real Live Sales Orders
-  const liveOrders = useMemo(() => {
-    const list = [
-      {
-        id: 1,
-        orderNo: 'CTSO#3954',
-        orderNumber: 'CTSO#3954',
-        commercialOfferNumber: 'CTSQ#4340',
-        customer: 'hai',
-        customerName: 'hai',
-        orderTitle: 'Order for hai - tap',
-        orderOwner: 'shemin',
-        orderDate: '16-11-2026',
-        rawAmount: 5250,
-        amount: '5250.00',
-        vat: 'AED 262.50',
-        total: 'AED 5,512.50',
-        orderStatus: 'Pending',
-        products: [
-          { id: 1, itemName: 'tap', itemCode: 'sd44', brand: 'll', quantity: 1, price: 2000, total: 2000 },
-          { id: 2, itemName: 'glue', itemCode: 'fufu44', brand: 'lp', quantity: 1, price: 3000, total: 3000 }
-        ]
-      }
-    ];
-
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_orders') || localStorage.getItem('alzaydan_crm_sales_orders');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          parsed.forEach((item) => {
-            const no = item.orderNo || item.orderNumber || '';
-            if (no === 'CTSO#3955' || no === 'CTSO#3956') return;
-            const idx = list.findIndex((o) => (o.orderNo || o.orderNumber) === no);
-            if (idx >= 0) {
-              list[idx] = { ...list[idx], ...item };
-            } else {
-              list.push(item);
-            }
-          });
-        }
-      }
-    } catch {}
-    return list;
-  }, [syncTick]);
-
-  // Live Users / Executives
-  const liveUsers = useMemo(() => {
-    return getStoredUsers();
-  }, [syncTick]);
-
-  // Live Customers
-  const liveCustomers = useMemo(() => {
-    const list = [
-      { name: 'hai', contactPerson: 'Procurement Department', phone: '+971 58 5262058', location: 'Dubai / UAE' },
-      { name: 'Gulf Logistics Hub FZE', contactPerson: 'Eng. Tariq Mansoor', phone: '+971 50 123 4567', location: 'JAFZA, Dubai' },
-      { name: 'Emirates Steel Arkan', contactPerson: 'Sarah Al-Mansoor', phone: '+971 2 550 8800', location: 'ICAD, Abu Dhabi' },
-      { name: 'Al Noor Trading LLC', contactPerson: 'Khalid Bin Walid', phone: '+971 6 534 1122', location: 'Sharjah Industrial' },
-      { name: 'Elite Solutions Freezone', contactPerson: 'Omar Al-Hassan', phone: '+971 4 881 9900', location: 'Dubai Silicon Oasis' }
-    ];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((c) => {
-            if (c.name && !list.some((item) => item.name.toLowerCase() === c.name.toLowerCase())) {
-              list.push(c);
-            }
-          });
-        }
-      }
-    } catch {}
-    return list;
-  }, [syncTick]);
 
   // Total Realized Revenue across live records
   const liveTotalRevenue = useMemo(() => {
@@ -261,7 +99,7 @@ export default function ReportManager({ onBack }) {
     liveOpportunities.forEach((o) => {
       sum += parseFloat(String(o.rawAmount ?? o.amount ?? 0).replace(/[^0-9.]/g, '')) || 0;
     });
-    return sum > 0 ? sum : 5250;
+    return sum;
   }, [liveOpportunities]);
 
   // =========================================================================
@@ -370,11 +208,14 @@ export default function ReportManager({ onBack }) {
   ]);
 
   // =========================================================================
-  // 3. LIVE REPORT DATA GENERATOR: GENERATES REAL DATA FOR EACH REPORT
+  // 3. LIVE REPORT DATA GENERATOR: 100% REAL CLOUDFLARE D1 DATA
   // =========================================================================
+  const parseAmt = (v) => parseFloat(String(v ?? 0).replace(/[^0-9.]/g, '')) || 0;
+  const fmtAed = (n) => `AED ${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
   const getLiveReportPayload = (reportId) => {
     switch (reportId) {
-      // 1. Opportunity Closing (Matching Opportunity PDF CTEQ#7539 and Live CRM Data)
+      // 1. Opportunity Closing
       case 1: {
         const columns = [
           'SL.No',
@@ -389,186 +230,206 @@ export default function ReportManager({ onBack }) {
         ];
 
         const rows = liveOpportunities.map((opp, idx) => {
-          const val = parseFloat(String(opp.rawAmount ?? opp.amount ?? 5250).replace(/[^0-9.]/g, '')) || 5250;
-          // Actual recorded cost (defaulting to 0 if not set, not artificial 65%)
-          const costVal = typeof opp.cost === 'number'
-            ? opp.cost
-            : (opp.cost != null && String(opp.cost).trim() !== '' ? (parseFloat(String(opp.cost).replace(/[^0-9.]/g, '')) || 0) : 0);
-          const gpVal = typeof opp.grossProfit === 'number' ? opp.grossProfit : (val - costVal);
-          const gpPct = val > 0 ? ((gpVal / val) * 100).toFixed(1) : '100.0';
+          const val = parseAmt(opp.rawAmount ?? opp.amount);
+          const costVal = parseAmt(opp.cost);
+          const gpVal = val - costVal;
+          const gpPct = val > 0 ? ((gpVal / val) * 100).toFixed(1) : '0.0';
 
           return [
             idx + 1,
-            opp.oppDate || opp.opportunityDate || opp.closeDate || '16-11-2026',
-            opp.owner || opp.opportunityOwner || 'muhammed shibil',
-            opp.name || opp.opportunityTitle || 'tap',
-            opp.code || opp.opportunityNumber || 'CTEQ#7539',
-            `AED ${val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+            opp.oppDate || opp.opportunityDate || opp.closeDate || opp.date || '-',
+            opp.owner || opp.opportunityOwner || '-',
+            opp.name || opp.opportunityTitle || opp.title || '-',
+            opp.code || opp.opportunityNumber || '-',
+            fmtAed(val),
             opp.stage || 'Enquiry',
-            `AED ${costVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            `AED ${gpVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${gpPct}%)`
+            fmtAed(costVal),
+            `${fmtAed(gpVal)} (${gpPct}%)`
           ];
         });
 
-        const total = liveOpportunities.reduce((acc, o) => {
-          return acc + (parseFloat(String(o.rawAmount ?? o.amount ?? 5250).replace(/[^0-9.]/g, '')) || 5250);
-        }, 0);
-        return { columns, rows, totalValuation: `AED ${total.toLocaleString('en-US', { minimumFractionDigits: 2 })}` };
+        const total = liveOpportunities.reduce((acc, o) => acc + parseAmt(o.rawAmount ?? o.amount), 0);
+        return { columns, rows, totalValuation: fmtAed(total) };
       }
 
       // 2. Services Master
       case 2: {
-        const columns = ['SL.No', 'Service Code', 'Service Description', 'Category', 'Unit', 'Standard Rate (AED)', 'Status'];
-        const rows = [
-          [1, 'SRV-HVAC-01', 'Commercial HVAC Retrofit & Chiller Overhaul', 'Installation & Retrofit', 'Lump Sum', 'AED 85,000.00', 'Active Service'],
-          [2, 'SRV-AMC-02', 'Annual Maintenance Contract (AMC)', 'Maintenance & AMC', 'Per Year', 'AED 45,000.00', 'Active Service'],
-          [3, 'SRV-VRF-03', 'VRF / VRV System Installation & Commissioning', 'HVAC Engineering', 'Per Unit', 'AED 28,500.00', 'Active Service'],
-          [4, 'SRV-DCT-04', 'Ductwork & Clean Air Ventilation Overhaul', 'Ducting & Airflow', 'Per Meter', 'AED 12,000.00', 'Active Service'],
-          [5, 'SRV-CLN-05', 'Cleanroom AHU Air Handling Unit Commissioning', 'Industrial Filtration', 'Project Work', 'AED 65,000.00', 'Active Service']
-        ];
-        return { columns, rows, totalValuation: 'AED 235,500.00' };
+        const columns = ['SL.No', 'Quotation / Ref', 'Customer', 'Description', 'Owner', 'Total (AED)', 'Status'];
+        const rows = liveQuotations.map((q, idx) => [
+          idx + 1,
+          q.quotationNo || q.quotationNumber || '-',
+          q.customer || '-',
+          q.opportunity || q.description || '-',
+          q.owner || '-',
+          fmtAed(parseAmt(q.total ?? q.rawAmount ?? q.subtotal)),
+          q.status || 'Pending'
+        ]);
+        const total = liveQuotations.reduce((s, q) => s + parseAmt(q.total ?? q.rawAmount ?? q.subtotal), 0);
+        return { columns, rows, totalValuation: fmtAed(total) };
       }
 
-      // 3. Product Master Listing (Strictly Products from User's Live Commercial Pipeline: TAP & GLUE)
+      // 3. Product Master Listing
       case 3: {
-        const columns = [
-          'SL.No',
-          'Item Code',
-          'Item Description',
-          'Brand / Spec',
-          'Category',
-          'Store / Warehouse',
-          'Unit Price (AED)',
-          'Stock Qty',
-          'Status'
-        ];
-        const rows = [
-          [1, 'sd44', 'tap', 'll', 'Fittings & Commercial Valves', 'JAFZA Warehouse 4', 'AED 2,000.00', '1 Pc (Allocated)', 'Active In Pipeline'],
-          [2, 'fufu44', 'glue', 'lp', 'Industrial Adhesives & Sealants', 'JAFZA Warehouse 4', 'AED 3,000.00', '1 Pc (Allocated)', 'Active In Pipeline']
-        ];
-        return { columns, rows, totalValuation: 'AED 5,000.00' };
+        const columns = ['SL.No', 'Item Code', 'Item Name', 'Category', 'Unit', 'Selling Price (AED)', 'Stock Qty', 'Status'];
+        const rows = liveInventory.map((p, idx) => [
+          idx + 1,
+          p.code || p.product_code || '-',
+          p.name || p.product_name || '-',
+          p.category || p.category_id || 'general',
+          p.unit || 'PCS',
+          fmtAed(parseAmt(p.sellingPrice ?? p.selling_price)),
+          String(p.stock ?? p.quantity ?? 0),
+          p.status || 'In Stock'
+        ]);
+        const total = liveInventory.reduce((s, p) => s + parseAmt(p.sellingPrice ?? p.selling_price) * Number(p.stock ?? p.quantity ?? 0), 0);
+        return { columns, rows, totalValuation: fmtAed(total) };
       }
 
       // 4. Sales Performance
       case 4: {
-        const columns = [
-          'SL.No',
-          'Order Closed Date',
-          'Order Owner',
-          'Order Title',
-          'Order Number',
-          'Net Amount (AED)',
-          '5% VAT (AED)',
-          'Total Amount (AED)',
-          'Order Status'
-        ];
+        const columns = ['SL.No', 'Order Date', 'Order Owner', 'Order Title', 'Order Number', 'Customer', 'Total Amount (AED)', 'Order Status'];
         const rows = liveOrders.map((ord, idx) => {
-          const raw = parseFloat(String(ord.rawAmount ?? ord.amount ?? 5250).replace(/[^0-9.]/g, '')) || 5250;
-          const vat = (raw * 5) / 100;
-          const tot = raw + vat;
+          const tot = parseAmt(ord.total ?? ord.rawAmount ?? ord.amount);
           return [
             idx + 1,
-            ord.orderDate || '16-11-2026',
-            ord.orderOwner || 'shemin',
-            ord.orderTitle || 'Order for hai - tap',
-            ord.orderNo || ord.orderNumber || 'CTSO#3954',
-            `AED ${raw.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-            `AED ${vat.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-            `AED ${tot.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-            ord.orderStatus || 'Pending'
+            ord.orderDate || ord.date || '-',
+            ord.orderOwner || ord.owner || '-',
+            ord.orderTitle || ord.details || '-',
+            ord.orderNo || ord.orderNumber || '-',
+            ord.customer || '-',
+            fmtAed(tot),
+            ord.orderStatus || ord.status || 'Pending'
           ];
         });
-        const total = liveOrders.reduce((acc, ord) => {
-          const raw = parseFloat(String(ord.rawAmount ?? ord.amount ?? 5250).replace(/[^0-9.]/g, '')) || 5250;
-          return acc + raw + (raw * 5) / 100;
-        }, 0);
-        return { columns, rows, totalValuation: `AED ${total.toLocaleString('en-US', { minimumFractionDigits: 2 })}` };
+        const total = liveOrders.reduce((acc, ord) => acc + parseAmt(ord.total ?? ord.rawAmount ?? ord.amount), 0);
+        return { columns, rows, totalValuation: fmtAed(total) };
       }
 
-      // 5. Campaign
+      // 5. Campaign / Lead Sources
       case 5: {
-        const columns = ['SL.No', 'Campaign Name', 'Source Channel', 'Total Leads', 'Converted Deals', 'Pipeline Revenue (AED)', 'Attribution Status'];
-        const rows = [
-          [1, 'Direct Inbound', 'Direct Client Walk-in / Corporate Web', '14 Leads', '4 Deals', 'AED 540,512.50', 'Active Conversion'],
-          [2, 'Google Ads Industrial HVAC', 'Search & Display UAE / GCC', '19 Leads', '6 Deals', 'AED 890,000.00', 'High ROI'],
-          [3, 'Big 5 Dubai Expo 2026', 'Trade Exhibition & Industry Summit', '28 Leads', '8 Deals', 'AED 1,240,000.00', 'Top Performer'],
-          [4, 'Sharjah Industrial Directory', 'Industrial Directory & Freezone Portal', '8 Leads', '2 Deals', 'AED 175,000.00', 'Active']
-        ];
-        return { columns, rows, totalValuation: 'AED 2,845,512.50' };
+        const columns = ['SL.No', 'Lead Name', 'Company', 'Source Channel', 'Assigned To', 'Status', 'Rating'];
+        const rows = liveLeads.map((l, idx) => [
+          idx + 1,
+          l.name || '-',
+          l.company || '-',
+          l.source || 'Direct Inbound',
+          l.assignedTo || l.owner || '-',
+          l.status || 'New',
+          l.rating || '-'
+        ]);
+        return { columns, rows, totalValuation: `${rows.length} Leads` };
       }
 
       // 6. Salesman
       case 6: {
-        const columns = ['SL.No', 'Executive Name', 'Role / Title', 'Assigned Deals', 'Closed Sales (AED)', 'Target Quota (AED)', 'Attainment %', 'Status'];
-        const rows = [
-          [1, 'Muhammed Shibil', 'Sales Executive', '8 Deals', 'AED 1,120,512.50', 'AED 1,200,000.00', '93.4%', 'Top Performer'],
-          [2, 'Shemin', 'Sales Executive', '6 Deals', 'AED 845,000.00', 'AED 1,000,000.00', '84.5%', 'On Target'],
-          [3, 'Muhammed Riswan', 'Senior HVAC Engineer', '5 Deals', 'AED 920,000.00', 'AED 1,000,000.00', '92.0%', 'Exceeding Quota'],
-          [4, 'Super Admin', 'Executive Director', '3 Deals', 'AED 640,000.00', 'AED 700,000.00', '91.4%', 'Managing Key Accounts']
-        ];
-        return { columns, rows, totalValuation: 'AED 3,525,512.50' };
+        const columns = ['SL.No', 'Executive Name', 'Role / Title', 'Assigned Deals', 'Pipeline Value (AED)', 'Status'];
+        const rows = liveUsers.map((u, idx) => {
+          const uName = (u.name || '').toLowerCase();
+          const deals = liveOpportunities.filter((o) => (o.owner || '').toLowerCase() === uName);
+          const val = deals.reduce((s, o) => s + parseAmt(o.rawAmount ?? o.amount), 0);
+          return [
+            idx + 1,
+            u.name || '-',
+            u.role || u.designation || 'Staff',
+            `${deals.length} Deals`,
+            fmtAed(val),
+            u.status || 'Active'
+          ];
+        });
+        const total = liveOpportunities.reduce((s, o) => s + parseAmt(o.rawAmount ?? o.amount), 0);
+        return { columns, rows, totalValuation: fmtAed(total) };
       }
 
       // 7. Aging Report
       case 7: {
-        const columns = ['SL.No', 'Invoice / Ref', 'Customer Name', 'Issue Date', 'Due Date', 'Invoice Value (AED)', 'Collected (AED)', 'Outstanding Balance (AED)', 'Aging Bracket'];
-        const rows = [
-          [1, 'CTTI#3105', 'hai', '16-11-2026', '16-12-2026', 'AED 5,512.50', 'AED 0.00', 'AED 5,512.50', '0 - 30 Days (Current)'],
-          [2, 'CTTI#3098', 'Gulf Logistics Hub FZE', '15-10-2026', '15-11-2026', 'AED 240,000.00', 'AED 180,000.00', 'AED 60,000.00', '31 - 60 Days'],
-          [3, 'CTTI#3084', 'Emirates Steel Arkan', '10-09-2026', '10-10-2026', 'AED 140,000.00', 'AED 140,000.00', 'AED 0.00', 'Fully Settled'],
-          [4, 'CTTI#3065', 'Elite Solutions Freezone', '20-08-2026', '20-09-2026', 'AED 95,000.00', 'AED 50,000.00', 'AED 45,000.00', '61 - 90 Days']
-        ];
-        return { columns, rows, totalValuation: 'AED 110,512.50 Outstanding' };
+        const columns = ['SL.No', 'Invoice No', 'Customer Name', 'Issue Date', 'Invoice Value (AED)', 'Paid (AED)', 'Balance Due (AED)', 'Status'];
+        const rows = liveInvoices.map((inv, idx) => [
+          idx + 1,
+          inv.invoiceNo || inv.invoice_no || '-',
+          inv.customer || '-',
+          inv.date || '-',
+          fmtAed(parseAmt(inv.rawAmount ?? inv.amount)),
+          fmtAed(parseAmt(inv.advancePaid ?? inv.paid)),
+          fmtAed(parseAmt(inv.balance)),
+          inv.status || 'Pending'
+        ]);
+        const totalBal = liveInvoices.reduce((s, inv) => s + parseAmt(inv.balance), 0);
+        return { columns, rows, totalValuation: `${fmtAed(totalBal)} Outstanding` };
       }
 
       // 8. Customer Statement
       case 8: {
-        const columns = ['SL.No', 'Customer Name', 'Contact Person', 'Location', 'Orders Count', 'Invoiced Value (AED)', 'Payments Received (AED)', 'Balance Due (AED)', 'Account Status'];
-        const rows = [
-          [1, 'hai', 'Procurement Department', 'Dubai / UAE', '1 Order (tap)', 'AED 5,512.50', 'AED 0.00', 'AED 5,512.50', 'Active Account'],
-          [2, 'Gulf Logistics Hub FZE', 'Eng. Tariq Mansoor', 'JAFZA, Dubai', '3 Orders', 'AED 580,000.00', 'AED 520,000.00', 'AED 60,000.00', 'Good Standing'],
-          [3, 'Emirates Steel Arkan', 'Sarah Al-Mansoor', 'ICAD, Abu Dhabi', '2 Orders', 'AED 380,000.00', 'AED 380,000.00', 'AED 0.00', 'Zero Balance'],
-          [4, 'Al Noor Trading LLC', 'Khalid Bin Walid', 'Sharjah Industrial', '4 Orders', 'AED 240,000.00', 'AED 240,000.00', 'AED 0.00', 'Zero Balance'],
-          [5, 'Elite Solutions Freezone', 'Omar Al-Hassan', 'Dubai Silicon Oasis', '2 Orders', 'AED 185,000.00', 'AED 140,000.00', 'AED 45,000.00', 'Pending Due']
-        ];
-        return { columns, rows, totalValuation: 'AED 110,512.50 Net Receivables' };
+        const columns = ['SL.No', 'Customer Name', 'Contact Person', 'Phone', 'Email', 'Address', 'Status'];
+        const rows = liveCustomers.map((c, idx) => [
+          idx + 1,
+          c.name || '-',
+          c.primaryContact || c.contact_person || '-',
+          c.phone || '-',
+          c.email || '-',
+          c.address || c.location || '-',
+          c.status || 'Active'
+        ]);
+        return { columns, rows, totalValuation: `${rows.length} Customers` };
       }
 
       // 9. Invoice And Receipt Report
       case 9: {
-        const columns = ['SL.No', 'Document No', 'Doc Type', 'Customer', 'Date', 'TRN Ref', 'Net Amount (AED)', '5% UAE VAT (AED)', 'Gross Total (AED)', 'Settlement'];
-        const rows = [
-          [1, 'CTTI#3105', 'Tax Invoice', 'hai', '16-11-2026', '100 234 567 800 003', 'AED 5,250.00', 'AED 262.50', 'AED 5,512.50', 'Issued & Sent'],
-          [2, 'CTR#2104', 'Payment Receipt', 'Gulf Logistics Hub FZE', '18-11-2026', 'Bank Transfer', 'AED 180,000.00', 'AED 9,000.00', 'AED 189,000.00', 'Cleared'],
-          [3, 'CTTI#3098', 'Tax Invoice', 'Emirates Steel Arkan', '12-11-2026', '100 234 567 800 003', 'AED 140,000.00', 'AED 7,000.00', 'AED 147,000.00', 'Settled'],
-          [4, 'CTR#2103', 'Payment Receipt', 'Al Noor Trading LLC', '05-11-2026', 'Corporate Cheque', 'AED 240,000.00', 'AED 12,000.00', 'AED 252,000.00', 'Cleared']
-        ];
-        return { columns, rows, totalValuation: 'AED 643,512.50 Reconciled' };
+        const columns = ['SL.No', 'Document No', 'Doc Type', 'Customer', 'Date', 'Amount (AED)', 'Status'];
+        const invRows = liveInvoices.map((inv) => [
+          inv.invoiceNo || inv.invoice_no || '-',
+          'Tax Invoice',
+          inv.customer || '-',
+          inv.date || '-',
+          fmtAed(parseAmt(inv.rawAmount ?? inv.amount)),
+          inv.status || 'Pending'
+        ]);
+        const recRows = liveReceipts.map((rec) => [
+          rec.receiptNo || rec.receipt_no || '-',
+          'Payment Receipt',
+          rec.customer || '-',
+          rec.date || '-',
+          fmtAed(parseAmt(rec.rawAmount ?? rec.amount)),
+          rec.status || 'Cleared'
+        ]);
+        const rows = [...invRows, ...recRows].map((r, i) => [i + 1, ...r]);
+        const total = [...liveInvoices, ...liveReceipts].reduce((s, d) => s + parseAmt(d.rawAmount ?? d.amount), 0);
+        return { columns, rows, totalValuation: fmtAed(total) };
       }
 
       // 10. Inventory
       case 10: {
-        const columns = ['SL.No', 'Stock Code', 'Product / Material', 'Warehouse Location', 'Category', 'Unit', 'Qty In Stock', 'Reorder Level', 'Unit Cost (AED)', 'Asset Value (AED)'];
-        const rows = [
-          [1, 'sd44', 'tap', 'JAFZA Warehouse 4', 'Fittings & Commercial Valves', 'Pcs', '24', '10', 'AED 1,500.00', 'AED 36,000.00'],
-          [2, 'fufu44', 'glue', 'JAFZA Warehouse 4', 'Industrial Adhesives & Sealants', 'Pcs', '50', '15', 'AED 2,200.00', 'AED 110,000.00'],
-          [3, 'CHL-120TR', 'Screw Chiller 120TR R134a', 'Central Yard Dubai', 'Heavy Refrigeration', 'Units', '4', '1', 'AED 145,000.00', 'AED 580,000.00'],
-          [4, 'AHU-5000', 'Air Handling Unit 5000 CFM', 'JAFZA Warehouse 4', 'Air Handling', 'Units', '8', '2', 'AED 32,000.00', 'AED 256,000.00'],
-          [5, 'CMP-30HP', 'Chiller Compressor 30HP', 'JAFZA Warehouse 4', 'Compressors', 'Units', '15', '4', 'AED 12,000.00', 'AED 180,000.00']
-        ];
-        return { columns, rows, totalValuation: 'AED 1,162,000.00 Asset Value' };
+        const columns = ['SL.No', 'Stock Code', 'Product / Material', 'Category', 'Unit', 'Qty In Stock', 'Reorder Level', 'Unit Price (AED)', 'Asset Value (AED)'];
+        const rows = liveInventory.map((p, idx) => {
+          const price = parseAmt(p.sellingPrice ?? p.selling_price);
+          const qty = Number(p.stock ?? p.quantity ?? 0);
+          return [
+            idx + 1,
+            p.code || p.product_code || '-',
+            p.name || p.product_name || '-',
+            p.category || p.category_id || 'general',
+            p.unit || 'PCS',
+            String(qty),
+            String(p.min_stock ?? p.lowStockAlert ?? 5),
+            fmtAed(price),
+            fmtAed(price * qty)
+          ];
+        });
+        const total = liveInventory.reduce((s, p) => s + parseAmt(p.sellingPrice ?? p.selling_price) * Number(p.stock ?? p.quantity ?? 0), 0);
+        return { columns, rows, totalValuation: `${fmtAed(total)} Asset Value` };
       }
 
-      // 11. WhatsApp Number
+      // 11. Contact & Phone Directory
       case 11: {
-        const columns = ['SL.No', 'Customer / Contact', 'Phone / WhatsApp', 'Channel', 'Last Message / Activity', 'Timestamp', 'Status'];
-        const rows = [
-          [1, 'hai', '+971 58 5262058', 'WhatsApp Official', 'Quotation CTSQ#4340 shared with customer', 'Today, 02:42 PM', 'Delivered & Read'],
-          [2, 'Mr. Shemeem', '+971 56 7890987', 'WhatsApp Official', 'Order CTSO#3954 details confirmed', 'Today, 03:12 PM', 'Read'],
-          [3, 'Eng. Tariq Mansoor', '+971 50 123 4567', 'WhatsApp Business', 'HVAC maintenance contract scope sent', 'Yesterday, 04:15 PM', 'Delivered'],
-          [4, 'Sarah Al-Mansoor', '+971 2 550 8800', 'WhatsApp Official', 'Chiller technical submittal approved', '15-11-2026', 'Read']
-        ];
-        return { columns, rows, totalValuation: '4 Active Conversations' };
+        const columns = ['SL.No', 'Customer / Lead', 'Phone / WhatsApp', 'Email', 'Assigned Owner', 'Status'];
+        const rows = liveLeads.map((l, idx) => [
+          idx + 1,
+          l.name || l.company || '-',
+          l.phone || '-',
+          l.email || '-',
+          l.assignedTo || l.owner || '-',
+          l.status || 'Pending'
+        ]);
+        return { columns, rows, totalValuation: `${rows.length} Contacts` };
       }
 
       default:
@@ -1057,15 +918,17 @@ export default function ReportManager({ onBack }) {
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Avg Gross Margin</span>
-              <div className="text-xl font-black text-blue-600 mt-1 font-mono">38.4%</div>
-              <span className="text-[11px] text-slate-500 font-medium mt-1 block">Target GCC HVAC Benchmark: 35.0%</span>
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Quotations Issued</span>
+              <div className="text-xl font-black text-blue-600 mt-1 font-mono">{liveQuotations.length} Quotations</div>
+              <span className="text-[11px] text-slate-500 font-medium mt-1 block">Active in Cloudflare D1</span>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Receivables Cleared</span>
-              <div className="text-xl font-black text-emerald-600 mt-1 font-mono">AED 1,920,000</div>
-              <span className="text-[11px] text-emerald-600 font-bold mt-1 block">94.8% on-time settlement</span>
+              <div className="text-xl font-black text-emerald-600 mt-1 font-mono">
+                {fmtAed(liveReceipts.reduce((s, r) => s + parseAmt(r.rawAmount ?? r.amount), 0))}
+              </div>
+              <span className="text-[11px] text-emerald-600 font-bold mt-1 block">{liveReceipts.length} Cleared Receipts</span>
             </div>
 
             <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
@@ -1077,75 +940,79 @@ export default function ReportManager({ onBack }) {
 
           {/* Interactive Chart Cards */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Revenue Trend Visualizer */}
+            {/* Pipeline Summary Visualizer */}
             <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="w-4 h-4 text-[#16477A]" />
                   <h3 className="font-bold text-xs text-slate-900 uppercase tracking-wider">
-                    Monthly Revenue &amp; Quota Delivery (AED)
+                    Live Commercial Pipeline Summary (AED)
                   </h3>
                 </div>
-                <span className="text-[11px] font-semibold text-slate-400">Q3 - Q4 2026</span>
+                <span className="text-[11px] font-semibold text-slate-400">Cloudflare D1 Live</span>
               </div>
 
               <div className="space-y-3 pt-2">
                 {[
-                  { month: 'July 2026', rev: 'AED 540,000', pct: 68, color: 'bg-blue-500' },
-                  { month: 'August 2026', rev: 'AED 620,000', pct: 78, color: 'bg-blue-600' },
-                  { month: 'September 2026', rev: 'AED 790,000', pct: 92, color: 'bg-emerald-500' },
-                  { month: 'October 2026', rev: 'AED 890,000', pct: 104, color: 'bg-[#011635]' },
-                  { month: 'November 2026 (Live)', rev: `AED ${liveTotalRevenue.toLocaleString('en-US', { maximumFractionDigits: 0 })}`, pct: 100, color: 'bg-teal-500' }
-                ].map((item, i) => (
-                  <div key={i} className="space-y-1">
-                    <div className="flex justify-between text-xs font-semibold">
-                      <span className="text-slate-700">{item.month}</span>
-                      <span className="font-mono text-slate-900 font-bold">{item.rev} ({item.pct}%)</span>
+                  { label: `Opportunities (${liveOpportunities.length})`, amt: liveOpportunities.reduce((s, o) => s + parseAmt(o.rawAmount ?? o.amount), 0), color: 'bg-blue-500' },
+                  { label: `Quotations (${liveQuotations.length})`, amt: liveQuotations.reduce((s, q) => s + parseAmt(q.total ?? q.rawAmount ?? q.subtotal), 0), color: 'bg-blue-600' },
+                  { label: `Sales Orders (${liveOrders.length})`, amt: liveOrders.reduce((s, o) => s + parseAmt(o.total ?? o.rawAmount ?? o.amount), 0), color: 'bg-emerald-500' },
+                  { label: `Tax Invoices (${liveInvoices.length})`, amt: liveInvoices.reduce((s, i) => s + parseAmt(i.rawAmount ?? i.amount), 0), color: 'bg-[#011635]' },
+                  { label: `Payment Receipts (${liveReceipts.length})`, amt: liveReceipts.reduce((s, r) => s + parseAmt(r.rawAmount ?? r.amount), 0), color: 'bg-teal-500' }
+                ].map((item, i) => {
+                  const maxAmt = Math.max(liveTotalRevenue, 1);
+                  const pct = Math.min(100, Math.round((item.amt / maxAmt) * 100));
+                  return (
+                    <div key={i} className="space-y-1">
+                      <div className="flex justify-between text-xs font-semibold">
+                        <span className="text-slate-700">{item.label}</span>
+                        <span className="font-mono text-slate-900 font-bold">{fmtAed(item.amt)}</span>
+                      </div>
+                      <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${item.color} transition-all duration-500`}
+                          style={{ width: `${item.amt > 0 ? Math.max(pct, 4) : 0}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${item.color} transition-all duration-500`}
-                        style={{ width: `${Math.min(item.pct, 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
-            {/* Customer Receivable Aging Breakdown */}
+            {/* Live Invoice Balance Summary */}
             <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <PieChart className="w-4 h-4 text-emerald-600" />
                   <h3 className="font-bold text-xs text-slate-900 uppercase tracking-wider">
-                    Customer Aging Matrix Analysis
+                    Live Receivables &amp; Invoices ({liveInvoices.length})
                   </h3>
                 </div>
-                <span className="text-[11px] font-semibold text-slate-400">Total AED 110,512.50</span>
+                <span className="text-[11px] font-semibold text-slate-400">
+                  Outstanding: {fmtAed(liveInvoices.reduce((s, i) => s + parseAmt(i.balance), 0))}
+                </span>
               </div>
 
               <div className="space-y-3 pt-2">
-                {[
-                  { bracket: '0 - 30 Days (Current)', amount: 'AED 5,512.50 (Customer hai)', pct: '5.0%', color: 'bg-emerald-500', note: 'Quotation CTSQ#4340 & Order CTSO#3954' },
-                  { bracket: '31 - 60 Days', amount: 'AED 60,000.00 (Gulf Logistics)', pct: '54.3%', color: 'bg-amber-400', note: 'Standard commercial credit term' },
-                  { bracket: '61 - 90 Days', amount: 'AED 45,000.00 (Elite Solutions)', pct: '40.7%', color: 'bg-orange-500', note: 'Finance followup scheduled' },
-                  { bracket: '90+ Days (Overdue)', amount: 'AED 0.00 (Zero Bad Debts)', pct: '0.0%', color: 'bg-slate-300', note: 'All accounts in good standing' }
-                ].map((item, i) => (
-                  <div key={i} className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/50 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span className={`w-3 h-3 rounded-full ${item.color} shrink-0`} />
+                {liveInvoices.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    No invoices recorded in database yet.
+                  </div>
+                ) : (
+                  liveInvoices.slice(0, 5).map((inv, i) => (
+                    <div key={inv.id || i} className="p-2.5 rounded-xl border border-slate-100 bg-slate-50/50 flex items-center justify-between">
                       <div>
-                        <div className="text-xs font-bold text-slate-800">{item.bracket}</div>
-                        <div className="text-[10px] text-slate-400">{item.note}</div>
+                        <div className="text-xs font-bold text-slate-800">{inv.invoiceNo || inv.invoice_no} — {inv.customer}</div>
+                        <div className="text-[10px] text-slate-400">Date: {inv.date || '-'} • Status: {inv.status || 'Pending'}</div>
+                      </div>
+                      <div className="text-right">
+                        <span className="font-mono font-bold text-xs text-slate-900">{fmtAed(parseAmt(inv.rawAmount ?? inv.amount))}</span>
+                        <span className="block text-[10px] text-slate-500 font-semibold">Bal: {fmtAed(parseAmt(inv.balance))}</span>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <span className="font-mono font-bold text-xs text-slate-900">{item.amount}</span>
-                      <span className="block text-[10px] text-slate-500 font-semibold">{item.pct}</span>
-                    </div>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </div>

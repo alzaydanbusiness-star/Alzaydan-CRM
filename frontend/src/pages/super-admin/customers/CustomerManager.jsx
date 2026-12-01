@@ -24,6 +24,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
+import {
+  fetchCustomersFromApi,
+  saveCustomerToApi,
+  deleteCustomerFromApi,
+  fetchContactsFromApi,
+  saveContactToApi,
+  deleteContactFromApi
+} from '../../../api/crmApi';
 
 const COUNTRY_OPTIONS = [
   'United Arab Emirates',
@@ -167,50 +175,37 @@ export default function CustomerManager({
 
   const defaultOwner = availableUsers[0]?.name || 'shemin';
 
-  // Live Customer Records (always normalized)
+  // Live Customer Records (Database-First from Cloudflare D1)
   const [customerList, setCustomerList] = useState(() => {
-    let raw = [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) raw = parsed;
-      } else if (Array.isArray(customers) && customers.length > 0) {
-        raw = customers;
-      }
-    } catch {}
-    return raw.map((c, i) => normalizeCustomer(c, i, defaultOwner));
+    if (Array.isArray(customers) && customers.length > 0) {
+      return customers.map((c, i) => normalizeCustomer(c, i, defaultOwner));
+    }
+    return [];
   });
 
-  // Auto-heal incomplete records (e.g. Al ethihad) and save complete schema once on mount
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const healed = parsed.map((c, i) => normalizeCustomer(c, i, defaultOwner));
-          if (JSON.stringify(healed) !== saved) {
-            setCustomerList(healed);
-            localStorage.setItem('alzaydan_crm_customers', JSON.stringify(healed));
-          }
+    fetchCustomersFromApi()
+      .then((apiCustomers) => {
+        if (Array.isArray(apiCustomers)) {
+          const normalized = apiCustomers.map((c, i) => normalizeCustomer(c, i, defaultOwner));
+          setCustomerList(normalized);
+          if (typeof setCustomers === 'function') setCustomers(normalized);
         }
-      }
-    } catch {}
+      })
+      .catch(() => {});
   }, []);
 
   // Synchronize when customer updates occur in other views (e.g. from Add Lead or Opportunity)
   useEffect(() => {
     const handleSync = () => {
-      try {
-        const saved = localStorage.getItem('alzaydan_crm_customers');
-        if (saved !== null) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            setCustomerList(parsed.map((c, i) => normalizeCustomer(c, i, defaultOwner)));
+      fetchCustomersFromApi()
+        .then((apiCustomers) => {
+          if (Array.isArray(apiCustomers)) {
+            const normalized = apiCustomers.map((c, i) => normalizeCustomer(c, i, defaultOwner));
+            setCustomerList(normalized);
           }
-        }
-      } catch {}
+        })
+        .catch(() => {});
     };
     window.addEventListener('alzaydan_customer_updated', handleSync);
     return () => window.removeEventListener('alzaydan_customer_updated', handleSync);
@@ -264,26 +259,18 @@ export default function CustomerManager({
 
   const [contFormData, setContFormData] = useState(initialContFormData);
 
-  // Live Contact Records
-  const [contactList, setContactList] = useState(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_contacts');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return [];
-  });
+  // Live Contact Records (Database-First from Cloudflare D1)
+  const [contactList, setContactList] = useState([]);
 
-  // Sync contactList to localStorage
   useEffect(() => {
-    if (contactList.length > 0) {
-      try {
-        localStorage.setItem('alzaydan_crm_contacts', JSON.stringify(contactList));
-      } catch {}
-    }
-  }, [contactList]);
+    fetchContactsFromApi()
+      .then((apiContacts) => {
+        if (Array.isArray(apiContacts)) {
+          setContactList(apiContacts);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Available Owners from real stored users
   const availableOwners = useMemo(() => {
@@ -371,17 +358,15 @@ export default function CustomerManager({
       outstanding: 'AED 0.00'
     };
 
-    setCustomerList((prev) => {
-      const updated = [newCust, ...prev];
-      try {
-        localStorage.setItem('alzaydan_crm_customers', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    setCustomerList((prev) => [newCust, ...prev]);
 
     if (typeof setCustomers === 'function') {
       setCustomers((prev) => [newCust, ...(Array.isArray(prev) ? prev : [])]);
     }
+
+    saveCustomerToApi(newCust)
+      .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
+      .catch(() => toast.error('Failed to save customer to database'));
 
     toast.success(`Customer account "${newCust.name}" created successfully!`);
     setCustViewMode('list');
@@ -394,12 +379,12 @@ export default function CustomerManager({
     );
     setCustomerList(updated);
     setActiveCustActionId(null);
-    try {
-      localStorage.setItem('alzaydan_crm_customers', JSON.stringify(updated));
-      if (typeof setCustomers === 'function') {
-        setCustomers(updated);
-      }
-    } catch {}
+    if (typeof setCustomers === 'function') {
+      setCustomers(updated);
+    }
+    deleteCustomerFromApi(id || name)
+      .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
+      .catch(() => toast.error('Failed to delete customer from database'));
     toast.success(`Customer "${name}" removed`);
   };
 
@@ -475,27 +460,19 @@ export default function CustomerManager({
       isPrimary: Boolean(contFormData.isPrimary),
       campaign: 'Direct'
     };
-    setContactList((prev) => {
-      const updated = [newCont, ...prev];
-      try {
-        localStorage.setItem('alzaydan_crm_contacts', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    setContactList((prev) => [newCont, ...prev]);
+    saveContactToApi(newCont).catch(() => toast.error('Failed to save contact to database'));
     toast.success(`Contact "${newCont.name}" added successfully!`);
     setContViewMode('list');
     setContFormData(initialContFormData);
   };
 
   const handleDeleteContact = (id, name) => {
-    setContactList((prev) => {
-      const updated = prev.filter((c) => String(c.id) !== String(id) && (c.name || '').toLowerCase() !== (name || '').toLowerCase());
-      try {
-        localStorage.setItem('alzaydan_crm_contacts', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    setContactList((prev) =>
+      prev.filter((c) => String(c.id) !== String(id) && (c.name || '').toLowerCase() !== (name || '').toLowerCase())
+    );
     setActiveContActionId(null);
+    deleteContactFromApi(id).catch(() => toast.error('Failed to delete contact from database'));
     toast.success(`Contact "${name}" removed`);
   };
 

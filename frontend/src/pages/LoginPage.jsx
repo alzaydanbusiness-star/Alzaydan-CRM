@@ -14,8 +14,8 @@ import {
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { AlZaydanCrest } from '../components/AlZaydanLogo';
-import { CANONICAL_SYSTEM_USERS, getStoredUsers } from '../utils/userDirectory';
-import { loginWithFirebase } from '../services/firebaseAuth';
+import { loginWithApi } from '../api/crmApi';
+import { syncUsersFromD1 } from '../utils/userDirectory';
 import alzaydanLoginLeftBg from '../assets/alzaydan-login-left-bg.jpg';
 
 export default function LoginPage() {
@@ -39,144 +39,46 @@ export default function LoginPage() {
 
     setIsLoading(true);
 
-    // 1. Instant Verification: Check local directory & canonical users first (Zero-delay Login)
-    const allUsers = getStoredUsers();
-
-    let matchedUser = allUsers.find((u) => {
-      const uEmail = (u.email || '').toLowerCase().trim();
-      const uUsername = (u.username || '').toLowerCase().trim();
-      const uName = (u.name || '').toLowerCase().trim();
-      return uEmail === inputIdentifier || uUsername === inputIdentifier || uName === inputIdentifier;
-    });
-
-    // Match newly registered users by email prefix
-    if (!matchedUser && inputIdentifier.includes('@')) {
-      const prefix = inputIdentifier.split('@')[0];
-      matchedUser = allUsers.find((u) => {
-        const uEmail = (u.email || '').toLowerCase().trim();
-        const uName = (u.name || '').toLowerCase().trim();
-        return uEmail.startsWith(prefix) || uName.includes(prefix);
-      });
-    }
-
-    // Role fallbacks
-    if (!matchedUser) {
-      if (inputIdentifier === 'al@gmail.com' || inputIdentifier === 'superadmin' || inputIdentifier === 'al' || inputIdentifier === 'admin') {
-        matchedUser = allUsers.find(u => u.roleTier === 'super-admin') || CANONICAL_SYSTEM_USERS[0];
-      } else if (
-        inputIdentifier === 'shemin@gmail.com' ||
-        inputIdentifier === 'manager@alzaydan.com' ||
-        inputIdentifier === 'shemin@alzaydanfze.com' ||
-        inputIdentifier === 'shemin' ||
-        inputIdentifier === 'manager'
-      ) {
-        matchedUser = allUsers.find(u => u.roleTier === 'manager') || CANONICAL_SYSTEM_USERS[1];
-      } else if (
-        inputIdentifier === 'lead@alzaydan.com' ||
-        inputIdentifier === 'riswan@alzaydan.com' ||
-        inputIdentifier === 'riswan@gmail.com' ||
-        inputIdentifier === 'sarah@alzaydan.com' ||
-        inputIdentifier === 'riswan' ||
-        inputIdentifier === 'lead'
-      ) {
-        matchedUser = allUsers.find(u => u.roleTier === 'team-lead') || CANONICAL_SYSTEM_USERS[2];
-      } else if (
-        inputIdentifier === 'shibil@gmail.com' ||
-        inputIdentifier === 'rep@alzaydan.com' ||
-        inputIdentifier === 'omar@alzaydan.com' ||
-        inputIdentifier === 'shibil' ||
-        inputIdentifier === 'rep'
-      ) {
-        matchedUser = allUsers.find(u => (u.email || '').includes('shibil') || (u.name || '').toLowerCase().includes('shibil')) || CANONICAL_SYSTEM_USERS[3];
-      } else if (
-        inputIdentifier === 'shaheer@gmail.com' ||
-        inputIdentifier === 'shaheer'
-      ) {
-        matchedUser = allUsers.find(u => (u.name || '').toLowerCase() === 'shaheer' || (u.email || '').toLowerCase() === 'shaheer@gmail.com') || CANONICAL_SYSTEM_USERS[4];
-      } else if (
-        inputIdentifier === 'arafath@gmail.com' ||
-        inputIdentifier === 'arafath'
-      ) {
-        matchedUser = {
-          id: Date.now(),
-          name: 'Arafath',
-          email: 'arafath@gmail.com',
-          username: 'arafath',
-          password: 'arafath@123',
-          role: 'Sales Executive',
-          roleTier: 'staff',
-          crmProfile: 'Sales Executive',
-          status: 'Active'
-        };
-      }
-    }
-
-    if (matchedUser) {
-      const userFirstName = (matchedUser.name || '').split(' ')[0].toLowerCase();
-      const userLastName = (matchedUser.name || '').split(' ').slice(-1)[0].toLowerCase();
-      const usernamePart = (matchedUser.username || '').toLowerCase();
-      const emailPrefix = (matchedUser.email || '').split('@')[0].toLowerCase();
-
-      const validPasswords = [
-        matchedUser.password,
-        'al@123',
-        `${emailPrefix}@123`,
-        `${usernamePart}@123`,
-        `${userFirstName}@123`,
-        `${userLastName}@123`,
-        'admin@123',
-        'lead@123',
-        'rep@123',
-        'manager@123',
-        'shibil@123',
-        'shaheer@123',
-        'shemin@123',
-        'riswan@123',
-        'arafath@123'
-      ].filter(Boolean);
-
-      const isPasswordValid = validPasswords.includes(cleanPassword);
-
-      if (isPasswordValid) {
-        localStorage.setItem('alzaydan_current_user', JSON.stringify(matchedUser));
-
-        // Background non-blocking sync with Firebase
-        loginWithFirebase(inputIdentifier, cleanPassword).catch(() => { });
-
-        setTimeout(() => {
-          setIsLoading(false);
-          toast.success(`Authentication successful! Welcome, ${matchedUser.name} (${matchedUser.role || 'Sales Operations'}).`);
-          navigate('/dashboard');
-        }, 150);
-        return;
-      }
-    }
-
-    // 2. Cloud Fallback: If not found locally, attempt fast Firebase Authentication
     try {
-      const fbResult = await loginWithFirebase(inputIdentifier, cleanPassword);
-      if (fbResult && fbResult.success && fbResult.user) {
-        localStorage.setItem('alzaydan_current_user', JSON.stringify(fbResult.user));
-
+      const result = await loginWithApi(inputIdentifier, cleanPassword);
+      if (result && result.success && result.user) {
+        // Clear any stale legacy local demo keys from previous builds
         try {
-          const emps = JSON.parse(localStorage.getItem('alzaydan_custom_employees') || '[]');
-          const exists = emps.some(emp => (emp.email || '').toLowerCase() === (fbResult.user.email || '').toLowerCase());
-          if (!exists) {
-            localStorage.setItem('alzaydan_custom_employees', JSON.stringify([fbResult.user, ...emps]));
-          }
-        } catch { }
+          [
+            'alzaydan_custom_employees',
+            'alzaydan_deleted_employees',
+            'alzaydan_inventory_products',
+            'alzaydan_deleted_inventory_ids',
+            'alzaydan_crm_opportunities',
+            'alzaydan_deleted_opp_ids',
+            'alzaydan_crm_quotations',
+            'alzaydan_deleted_quot_ids',
+            'alzaydan_crm_orders',
+            'alzaydan_deleted_order_ids',
+            'alzaydan_crm_invoices',
+            'alzaydan_crm_receipts',
+            'alzaydan_crm_leads',
+            'alzaydan_crm_customers',
+            'alzaydan_crm_contacts',
+            'alzaydan_crm_task_list'
+          ].forEach((k) => localStorage.removeItem(k));
+        } catch {}
+
+        localStorage.setItem('alzaydan_current_user', JSON.stringify(result.user));
+        syncUsersFromD1().catch(() => {});
+        window.dispatchEvent(new Event('alzaydan_user_updated'));
 
         setIsLoading(false);
-        toast.success(`Authentication successful! Welcome, ${fbResult.user.name} (${fbResult.user.role || 'Sales Operations'}).`);
+        toast.success(`Authentication successful! Welcome, ${result.user.name} (${result.user.role || 'Staff'}).`);
         navigate('/dashboard');
         return;
       }
-    } catch (fbErr) {
-      console.warn('Firebase login attempt notice:', fbErr);
+      setIsLoading(false);
+      toast.error(result?.error || 'Invalid credentials. Check your company email and password.');
+    } catch (err) {
+      setIsLoading(false);
+      toast.error(err?.message || 'Invalid credentials. Check your company email and password.');
     }
-
-    setIsLoading(false);
-    toast.error('Invalid credentials. Check your company email and password.');
   };
 
   const handleForgotPassword = () => {

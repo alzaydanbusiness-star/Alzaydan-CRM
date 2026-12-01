@@ -1,233 +1,426 @@
 /**
  * Al Zaydan International FZE CRM - Cloudflare D1 Backend Worker
  * Database: al-zaydan-crm-db (d4a568fa-8a32-4253-905e-6b2524c503bb)
+ * 100% Production Database-First API (Zero Mock Data)
  */
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 
 const app = new Hono();
 
-// Enable Cross-Origin Resource Sharing (CORS)
 app.use('*', cors({
   origin: '*',
   allowHeaders: ['Content-Type', 'Authorization'],
   allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
 }));
 
-// Complete Schema for One-Click Database Initialization
-const SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  email TEXT UNIQUE NOT NULL,
-  role TEXT NOT NULL,
-  designation TEXT DEFAULT 'Sales Executive',
-  mobile TEXT,
-  status TEXT DEFAULT 'Active',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+// ==============================================================
+// PASSWORD HASHING & VERIFICATION (Web Crypto SHA-256 + Random Salt)
+// ==============================================================
+function toHex(buffer) {
+  return Array.from(new Uint8Array(buffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
 
-CREATE TABLE IF NOT EXISTS leads (
-  id TEXT PRIMARY KEY,
-  lead_name TEXT NOT NULL,
-  company_name TEXT,
-  contact_email TEXT,
-  contact_phone TEXT,
-  source TEXT DEFAULT 'Inbound Direct',
-  assigned_to TEXT,
-  status TEXT DEFAULT 'New',
-  notes TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+async function sha256Hex(text) {
+  const data = new TextEncoder().encode(text);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  return toHex(hashBuffer);
+}
 
-CREATE TABLE IF NOT EXISTS opportunities (
-  id TEXT PRIMARY KEY,
-  code TEXT NOT NULL,
-  title TEXT NOT NULL,
-  customer TEXT NOT NULL,
-  owner TEXT NOT NULL,
-  stage TEXT DEFAULT 'Enquiry',
-  win_probability INTEGER DEFAULT 10,
-  amount REAL DEFAULT 0,
-  close_date TEXT,
-  date TEXT,
-  status TEXT DEFAULT 'Open',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+async function hashPassword(password) {
+  const saltBytes = new Uint8Array(16);
+  crypto.getRandomValues(saltBytes);
+  const salt = toHex(saltBytes);
+  const digest = await sha256Hex(`${salt}:${String(password)}`);
+  return `${salt}:${digest}`;
+}
 
-CREATE TABLE IF NOT EXISTS quotations (
-  id TEXT PRIMARY KEY,
-  quotation_no TEXT UNIQUE NOT NULL,
-  opportunity_ref TEXT,
-  customer TEXT NOT NULL,
-  owner TEXT NOT NULL,
-  subtotal REAL DEFAULT 0,
-  vat REAL DEFAULT 0,
-  total REAL DEFAULT 0,
-  status TEXT DEFAULT 'Draft',
-  date TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+async function verifyPassword(password, storedHash) {
+  if (!storedHash || !password) return false;
+  const parts = String(storedHash).split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  const actualHex = await sha256Hex(`${salt}:${String(password)}`);
+  return actualHex === expectedHex;
+}
 
-CREATE TABLE IF NOT EXISTS sales_orders (
-  id TEXT PRIMARY KEY,
-  order_no TEXT UNIQUE NOT NULL,
-  quotation_ref TEXT,
-  customer TEXT NOT NULL,
-  owner TEXT NOT NULL,
-  total REAL DEFAULT 0,
-  status TEXT DEFAULT 'Pending',
-  date TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+// ==============================================================
+// IDEMPOTENT SCHEMA MIGRATION HELPER
+// ==============================================================
+const SCHEMA_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    username TEXT,
+    password_hash TEXT NOT NULL DEFAULT '',
+    role TEXT NOT NULL DEFAULT 'Sales Executive',
+    role_tier TEXT NOT NULL DEFAULT 'staff',
+    crm_profile TEXT DEFAULT 'Sales Executive',
+    organizational_position TEXT DEFAULT 'Sales Executive',
+    designation TEXT DEFAULT 'Sales Executive',
+    department TEXT DEFAULT 'Sales & Marketing',
+    reports_to TEXT DEFAULT 'Team Lead',
+    mobile TEXT,
+    dob TEXT,
+    join_date TEXT,
+    image TEXT,
+    status TEXT DEFAULT 'Active',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS leads (
+    id TEXT PRIMARY KEY,
+    lead_name TEXT NOT NULL,
+    company_name TEXT,
+    contact_email TEXT,
+    contact_phone TEXT,
+    source TEXT DEFAULT 'Inbound Direct',
+    assigned_to TEXT,
+    status TEXT DEFAULT 'Pending',
+    notes TEXT,
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS opportunities (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL,
+    title TEXT NOT NULL,
+    customer TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    stage TEXT DEFAULT 'Enquiry',
+    win_probability INTEGER DEFAULT 10,
+    amount REAL DEFAULT 0,
+    close_date TEXT,
+    date TEXT,
+    status TEXT DEFAULT 'Open',
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS quotations (
+    id TEXT PRIMARY KEY,
+    quotation_no TEXT UNIQUE NOT NULL,
+    opportunity_ref TEXT,
+    customer TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    subtotal REAL DEFAULT 0,
+    vat REAL DEFAULT 0,
+    total REAL DEFAULT 0,
+    status TEXT DEFAULT 'Pending',
+    date TEXT,
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS sales_orders (
+    id TEXT PRIMARY KEY,
+    order_no TEXT UNIQUE NOT NULL,
+    quotation_ref TEXT,
+    customer TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    total REAL DEFAULT 0,
+    status TEXT DEFAULT 'Pending',
+    date TEXT,
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY,
+    invoice_no TEXT UNIQUE NOT NULL,
+    order_ref TEXT,
+    customer TEXT NOT NULL,
+    owner TEXT NOT NULL,
+    amount REAL NOT NULL DEFAULT 0,
+    advance_paid REAL DEFAULT 0,
+    balance REAL DEFAULT 0,
+    status TEXT DEFAULT 'Pending',
+    trn TEXT DEFAULT '',
+    date TEXT,
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS receipts (
+    id TEXT PRIMARY KEY,
+    receipt_no TEXT UNIQUE NOT NULL,
+    customer TEXT NOT NULL,
+    payment_type TEXT NOT NULL,
+    bank_name TEXT NOT NULL,
+    ref_no TEXT NOT NULL,
+    invoice_ref TEXT,
+    amount REAL NOT NULL DEFAULT 0,
+    shipping_cost REAL DEFAULT 0,
+    status TEXT DEFAULT 'Cleared',
+    created_by TEXT NOT NULL,
+    tags TEXT,
+    notes TEXT,
+    date TEXT,
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS inventory_products (
+    id TEXT PRIMARY KEY,
+    product_name TEXT NOT NULL,
+    product_code TEXT UNIQUE NOT NULL,
+    category TEXT NOT NULL DEFAULT 'general',
+    selling_price REAL NOT NULL DEFAULT 0,
+    purchase_price REAL DEFAULT 0,
+    shipping_cost REAL DEFAULT 0,
+    stock_quantity INTEGER DEFAULT 0,
+    unit TEXT DEFAULT 'PCS',
+    low_stock_alert INTEGER DEFAULT 5,
+    primary_image TEXT,
+    spec_image TEXT,
+    description TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS inventory_categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS document_items (
+    id TEXT PRIMARY KEY,
+    document_id TEXT NOT NULL,
+    document_type TEXT NOT NULL,
+    item_name TEXT NOT NULL,
+    item_code TEXT,
+    brand TEXT,
+    quantity INTEGER DEFAULT 1,
+    price REAL NOT NULL,
+    total REAL NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS customers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_person TEXT,
+    email TEXT,
+    phone TEXT,
+    address TEXT,
+    trn TEXT,
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS contacts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    designation TEXT,
+    customer_name TEXT,
+    owner TEXT,
+    mobile TEXT,
+    email TEXT,
+    location TEXT,
+    address TEXT,
+    country TEXT DEFAULT 'United Arab Emirates',
+    is_primary INTEGER DEFAULT 0,
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    customer TEXT,
+    assigned_to TEXT,
+    priority TEXT DEFAULT 'Medium',
+    due_date TEXT,
+    status TEXT DEFAULT 'Pending',
+    data_json TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`
+];
 
-CREATE TABLE IF NOT EXISTS invoices (
-  id TEXT PRIMARY KEY,
-  invoice_no TEXT UNIQUE NOT NULL,
-  order_ref TEXT,
-  customer TEXT NOT NULL,
-  owner TEXT NOT NULL,
-  amount REAL NOT NULL,
-  advance_paid REAL DEFAULT 0,
-  balance REAL DEFAULT 0,
-  status TEXT DEFAULT 'Pending',
-  trn TEXT DEFAULT '100 234 567 800 003',
-  date TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+const ALTER_STATEMENTS = [
+  'ALTER TABLE users ADD COLUMN username TEXT',
+  "ALTER TABLE users ADD COLUMN password_hash TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE users ADD COLUMN role_tier TEXT NOT NULL DEFAULT 'staff'",
+  "ALTER TABLE users ADD COLUMN crm_profile TEXT DEFAULT 'Sales Executive'",
+  "ALTER TABLE users ADD COLUMN organizational_position TEXT DEFAULT 'Sales Executive'",
+  "ALTER TABLE users ADD COLUMN department TEXT DEFAULT 'Sales & Marketing'",
+  "ALTER TABLE users ADD COLUMN reports_to TEXT DEFAULT 'Team Lead'",
+  'ALTER TABLE users ADD COLUMN dob TEXT',
+  'ALTER TABLE users ADD COLUMN join_date TEXT',
+  'ALTER TABLE users ADD COLUMN image TEXT',
+  'ALTER TABLE leads ADD COLUMN data_json TEXT',
+  'ALTER TABLE opportunities ADD COLUMN data_json TEXT',
+  'ALTER TABLE quotations ADD COLUMN data_json TEXT',
+  'ALTER TABLE sales_orders ADD COLUMN data_json TEXT',
+  'ALTER TABLE invoices ADD COLUMN data_json TEXT',
+  'ALTER TABLE receipts ADD COLUMN data_json TEXT',
+  'ALTER TABLE customers ADD COLUMN data_json TEXT',
+  'ALTER TABLE tasks ADD COLUMN data_json TEXT',
+  'ALTER TABLE inventory_products ADD COLUMN shipping_cost REAL DEFAULT 0'
+];
 
-CREATE TABLE IF NOT EXISTS receipts (
-  id TEXT PRIMARY KEY,
-  receipt_no TEXT UNIQUE NOT NULL,
-  customer TEXT NOT NULL,
-  payment_type TEXT NOT NULL,
-  bank_name TEXT NOT NULL,
-  ref_no TEXT NOT NULL,
-  invoice_ref TEXT,
-  amount REAL NOT NULL,
-  shipping_cost REAL DEFAULT 0,
-  status TEXT DEFAULT 'Cleared',
-  created_by TEXT NOT NULL,
-  tags TEXT,
-  notes TEXT,
-  date TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+let schemaReadyPromise = null;
 
-CREATE TABLE IF NOT EXISTS inventory_products (
-  id TEXT PRIMARY KEY,
-  product_name TEXT NOT NULL,
-  product_code TEXT UNIQUE NOT NULL,
-  category TEXT NOT NULL,
-  selling_price REAL NOT NULL,
-  purchase_price REAL,
-  stock_quantity INTEGER DEFAULT 0,
-  unit TEXT DEFAULT 'PCS',
-  low_stock_alert INTEGER DEFAULT 5,
-  primary_image TEXT,
-  spec_image TEXT,
-  description TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+async function ensureSchema(db) {
+  if (!schemaReadyPromise) {
+    schemaReadyPromise = (async () => {
+      for (const sql of SCHEMA_STATEMENTS) {
+        await db.prepare(sql).run();
+      }
+      for (const sql of ALTER_STATEMENTS) {
+        try {
+          await db.prepare(sql).run();
+        } catch {
+          // Column already exists
+        }
+      }
+    })().catch((err) => {
+      schemaReadyPromise = null;
+      throw err;
+    });
+  }
+  return schemaReadyPromise;
+}
 
-CREATE TABLE IF NOT EXISTS document_items (
-  id TEXT PRIMARY KEY,
-  document_id TEXT NOT NULL,
-  document_type TEXT NOT NULL,
-  item_name TEXT NOT NULL,
-  item_code TEXT,
-  brand TEXT,
-  quantity INTEGER DEFAULT 1,
-  price REAL NOT NULL,
-  total REAL NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+// ==============================================================
+// FORMATTING HELPERS
+// ==============================================================
+function parseJsonSafe(raw, fallback = {}) {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
-CREATE TABLE IF NOT EXISTS customers (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  contact_person TEXT,
-  email TEXT,
-  phone TEXT,
-  address TEXT,
-  trn TEXT,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+function sanitizeUserRow(u) {
+  if (!u) return null;
+  const mobileStr = u.mobile || '';
+  const digits = mobileStr.replace(/^\+971\s*/, '');
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    username: u.username || (u.email ? u.email.split('@')[0] : ''),
+    role: u.role || 'Sales Executive',
+    roleTier: u.role_tier || 'staff',
+    crmProfile: u.crm_profile || u.role || 'Sales Executive',
+    organizationalPosition: u.organizational_position || u.role || 'Sales Executive',
+    designation: u.designation || u.role || 'Sales Executive',
+    department: u.department || 'Sales & Marketing',
+    reportsTo: u.reports_to || 'Team Lead',
+    reportingManager: u.reports_to || 'Team Lead',
+    employeeType: u.crm_profile || u.role || 'Sales Executive',
+    phone: mobileStr,
+    mobile: mobileStr,
+    mobileNumber: digits,
+    mobilePrefix: '+971',
+    dob: u.dob || '',
+    joinDate: u.join_date || '',
+    image: u.image || null,
+    avatar: u.image || null,
+    isImage: Boolean(u.image),
+    avatarBg: 'bg-[#011635] text-white',
+    avatarText: (u.name || 'U')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((s) => s[0].toUpperCase())
+      .join('') || 'U',
+    status: u.status || 'Active',
+    createdAt: u.created_at
+  };
+}
 
-CREATE TABLE IF NOT EXISTS tasks (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  customer TEXT,
-  assigned_to TEXT,
-  priority TEXT DEFAULT 'Medium',
-  due_date TEXT,
-  status TEXT DEFAULT 'Pending',
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-
-INSERT OR IGNORE INTO users (id, name, email, role, designation, mobile, status)
-VALUES 
-  ('usr-01', 'MUHAMMED RISWAN', 'riswan@alzaydanfze.com', 'super_admin', 'Managing Director', '+971 50 111 2233', 'Active'),
-  ('usr-02', 'muhammed shibil', 'shibil@alzaydanfze.com', 'sales_executive', 'Sales Executive', '+971 50 222 3344', 'Active'),
-  ('usr-03', 'shemin', 'shemin@alzaydanfze.com', 'sales_executive', 'Sales Executive', '+971 58 526 2058', 'Active');
-
-INSERT OR IGNORE INTO customers (id, name, contact_person, email, phone, address, trn)
-VALUES 
-  ('cust-01', 'mustafa', 'Mustafa Ali', 'mustafa@client.ae', '+971 56 789 0987', 'Dubai Industrial City', '100 234 567 800 001'),
-  ('cust-02', 'Shaheer', 'Shaheer Khan', 'shaheer@client.ae', '+971 55 123 4567', 'Mussafah, Abu Dhabi', '100 234 567 800 002'),
-  ('cust-03', 'Jamshl', 'Jamshl PK', 'jamshl@client.ae', '+971 52 345 6789', 'Sharjah Industrial 10', '100 234 567 800 003');
-
-INSERT OR IGNORE INTO inventory_products (id, product_name, product_code, category, selling_price, purchase_price, stock_quantity, unit, low_stock_alert, description)
-VALUES 
-  ('prod-01', 'tap', 'DGGFG43', 'new', 35567.00, 34543.00, 12, 'PCS', 5, 'Heavy duty industrial tap mechanism with multi-layer coating.'),
-  ('prod-02', 'glue', 'tdtykhfg55', 'General', 525.00, 480.00, 40, 'PCS', 10, 'High-strength industrial adhesive.');
-
-INSERT OR IGNORE INTO opportunities (id, code, title, customer, owner, stage, win_probability, amount, date, status)
-VALUES 
-  ('opp-01', 'CTEQ#1795158143533', 'product', 'mustafa', 'muhammed riswan', 'Enquiry', 35, 2100.00, '16-11-2026', 'Open'),
-  ('opp-02', 'CTEQ#1795158143532', 'Tap', 'Jamshl', 'muhammed shibil', 'Enquiry', 10, 35567.00, '16-11-2026', 'Open');
-
-INSERT OR IGNORE INTO invoices (id, invoice_no, order_ref, customer, owner, amount, advance_paid, balance, status, trn, date)
-VALUES 
-  ('inv-01', 'CTINV#15259', 'CTSO#3954', 'Shaheer', 'MUHAMMED RISWAN', 2100.00, 2100.00, 0.00, 'Paid', '100 234 567 800 003', '16-11-2026'),
-  ('inv-02', 'CTINV#15261', 'CTSO#3955', 'mustafa', 'muhammed riswan', 2100.00, 2100.00, 0.00, 'Paid', '100 234 567 800 003', '16-11-2026');
-
-INSERT OR IGNORE INTO receipts (id, receipt_no, customer, payment_type, bank_name, ref_no, invoice_ref, amount, status, created_by, notes, date)
-VALUES 
-  ('rec-01', 'CTRV#1235', 'Shaheer', 'Cash', 'Cash Counter', 'CASH-REC-7539', 'CTINV#15259', 2100.00, 'Cleared', 'MUHAMMED RISWAN', 'Commercial Payment Settlement for Shaheer - TAP (CTINV#15259)', '16-11-2026'),
-  ('rec-02', 'CTRV#1236', 'mustafa', 'Cash', 'Cash Counter', 'CASH-REC', 'CTINV#15261', 2100.00, 'Cleared', 'muhammed riswan', 'Commercial Payment Settlement for mustafa product (CTINV#15261)', '16-11-2026');
-
-INSERT OR IGNORE INTO document_items (id, document_id, document_type, item_name, item_code, brand, quantity, price, total)
-VALUES 
-  ('item-01', 'CTRV#1235', 'RECEIPT', 'tap', 'sk1786', 'lk', 1, 2000.00, 2000.00),
-  ('item-02', 'CTRV#1236', 'RECEIPT', 'glue', 'tdtykhfg55', 'll', 4, 525.00, 2100.00);
-`;
-
-// Health Check
-app.get('/api/health', (c) => {
+// ==============================================================
+// HEALTH & SCHEMA INIT / CLEAN SEED MIGRATION
+// ==============================================================
+app.get('/api/health', async (c) => {
+  await ensureSchema(c.env.DB);
   return c.json({
     status: 'ok',
     service: 'Al Zaydan CRM Cloudflare D1 API',
     database: 'al-zaydan-crm-db',
+    mode: 'production-database-first',
     timestamp: new Date().toISOString()
   });
 });
 
-// One-Click Database Initialization Endpoint
 app.get('/api/init-db', async (c) => {
   try {
-    const statements = SCHEMA_SQL
-      .split(';')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
+    schemaReadyPromise = null;
+    await ensureSchema(c.env.DB);
+    return c.json({
+      success: true,
+      message: 'Production database schema verified.',
+      timestamp: new Date().toISOString()
+    });
+  } catch (err) {
+    return c.json({ success: false, error: err.message }, 500);
+  }
+});
 
-    for (const stmt of statements) {
-      await c.env.DB.prepare(stmt).run();
+// Safe production cleanup: deletes ONLY old setup demo seed IDs and ensures real Super Admin exists
+app.post('/api/admin/clean-demo-seeds', async (c) => {
+  try {
+    schemaReadyPromise = null;
+    await ensureSchema(c.env.DB);
+    const body = await c.req.json().catch(() => ({}));
+    const adminEmail = (body.email || 'alzaydan@gmail.com').trim().toLowerCase();
+    const adminPassword = String(body.password || 'alzaydan@123').trim();
+    const adminName = String(body.name || 'Super Admin').trim();
+
+    // Remove initial sample seed rows only
+    await c.env.DB.prepare("DELETE FROM users WHERE id IN ('usr-01', 'usr-02', 'usr-03')").run();
+    await c.env.DB.prepare("DELETE FROM customers WHERE id IN ('cust-01', 'cust-02', 'cust-03')").run();
+    await c.env.DB.prepare("DELETE FROM inventory_products WHERE id IN ('prod-01', 'prod-02')").run();
+    await c.env.DB.prepare("DELETE FROM opportunities WHERE id IN ('opp-01', 'opp-02')").run();
+    await c.env.DB.prepare("DELETE FROM invoices WHERE id IN ('inv-01', 'inv-02')").run();
+    await c.env.DB.prepare("DELETE FROM receipts WHERE id IN ('rec-01', 'rec-02')").run();
+    await c.env.DB.prepare("DELETE FROM document_items WHERE id IN ('item-01', 'item-02')").run();
+
+    // Create or update the real Super Admin account
+    const pwHash = await hashPassword(adminPassword);
+    const existing = await c.env.DB.prepare('SELECT id FROM users WHERE LOWER(email) = ?').bind(adminEmail).first();
+
+    if (existing) {
+      await c.env.DB.prepare(
+        `UPDATE users SET name = ?, password_hash = ?, role = ?, role_tier = ?, crm_profile = ?,
+         organizational_position = ?, designation = ?, department = ?, reports_to = ?, status = ?
+         WHERE id = ?`
+      ).bind(
+        adminName,
+        pwHash,
+        'Super Admin',
+        'super-admin',
+        'Super Admin',
+        'Executive / CEO',
+        'Chief Executive Officer (CEO)',
+        'Executive Management',
+        'Board of Directors',
+        'Active',
+        existing.id
+      ).run();
+    } else {
+      await c.env.DB.prepare(
+        `INSERT INTO users (id, name, email, username, password_hash, role, role_tier, crm_profile, organizational_position, designation, department, reports_to, mobile, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        'usr-super-admin',
+        adminName,
+        adminEmail,
+        'superadmin',
+        pwHash,
+        'Super Admin',
+        'super-admin',
+        'Super Admin',
+        'Executive / CEO',
+        'Chief Executive Officer (CEO)',
+        'Executive Management',
+        'Board of Directors',
+        '+971 50 000 0000',
+        'Active'
+      ).run();
     }
 
     return c.json({
       success: true,
-      message: `All ${statements.length} tables and seed rows created successfully in al-zaydan-crm-db!`,
+      message: `Demo seed records cleared and Super Admin (${adminEmail}) configured in D1.`,
       timestamp: new Date().toISOString()
     });
   } catch (err) {
@@ -236,12 +429,71 @@ app.get('/api/init-db', async (c) => {
 });
 
 // ==============================================================
-// 1. USERS & DIRECTORY ENDPOINTS
+// 1. AUTHENTICATION ENDPOINTS
+// ==============================================================
+app.post('/api/auth/login', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const body = await c.req.json();
+    const identifier = String(body.identifier || body.email || '').trim().toLowerCase();
+    const password = String(body.password || '').trim();
+
+    if (!identifier || !password) {
+      return c.json({ success: false, error: 'Please enter both email/username and password' }, 400);
+    }
+
+    const row = await c.env.DB.prepare(
+      'SELECT * FROM users WHERE LOWER(email) = ? OR LOWER(username) = ? LIMIT 1'
+    ).bind(identifier, identifier).first();
+
+    if (!row) {
+      return c.json({ success: false, error: 'Invalid credentials. Check your company email and password.' }, 401);
+    }
+
+    if ((row.status || 'Active').toLowerCase() !== 'active') {
+      return c.json({ success: false, error: 'Account is inactive. Contact your Super Admin.' }, 403);
+    }
+
+    const valid = await verifyPassword(password, row.password_hash);
+    if (!valid) {
+      return c.json({ success: false, error: 'Invalid credentials. Check your company email and password.' }, 401);
+    }
+
+    return c.json({
+      success: true,
+      user: sanitizeUserRow(row)
+    });
+  } catch (err) {
+    return c.json({ success: false, error: err.message }, 500);
+  }
+});
+
+app.get('/api/auth/session/:id', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
+    const row = await c.env.DB.prepare(
+      'SELECT * FROM users WHERE id = ? OR LOWER(email) = LOWER(?) LIMIT 1'
+    ).bind(id, id).first();
+
+    if (!row || (row.status || 'Active').toLowerCase() !== 'active') {
+      return c.json({ success: false, error: 'Session invalid' }, 401);
+    }
+
+    return c.json({ success: true, user: sanitizeUserRow(row) });
+  } catch (err) {
+    return c.json({ success: false, error: err.message }, 500);
+  }
+});
+
+// ==============================================================
+// 2. USERS & EMPLOYEES DIRECTORY ENDPOINTS
 // ==============================================================
 app.get('/api/users', async (c) => {
   try {
-    const { results } = await c.env.DB.prepare('SELECT * FROM users ORDER BY name ASC').all();
-    return c.json(results || []);
+    await ensureSchema(c.env.DB);
+    const { results } = await c.env.DB.prepare('SELECT * FROM users ORDER BY created_at DESC, name ASC').all();
+    return c.json((results || []).map(sanitizeUserRow));
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -249,32 +501,138 @@ app.get('/api/users', async (c) => {
 
 app.post('/api/users', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `usr-${Date.now()}`;
-    await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO users (id, name, email, role, designation, mobile, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).bind(
-      id,
-      b.name || 'New Employee',
-      b.email || `${id}@alzaydanfze.com`,
-      b.role || 'sales_executive',
-      b.designation || 'Sales Executive',
-      b.mobile || '+971 50 000 0000',
-      b.status || 'Active'
-    ).run();
-    return c.json({ success: true, id });
+    const cleanEmail = String(b.email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      return c.json({ error: 'Email is required' }, 400);
+    }
+
+    const existing = await c.env.DB.prepare(
+      'SELECT * FROM users WHERE id = ? OR LOWER(email) = ? LIMIT 1'
+    ).bind(String(b.id || ''), cleanEmail).first();
+
+    const id = existing ? existing.id : String(b.id || `usr-${Date.now()}`);
+    let passwordHash = existing ? existing.password_hash : '';
+    if (b.password && String(b.password).trim().length > 0) {
+      passwordHash = await hashPassword(String(b.password).trim());
+    } else if (!passwordHash) {
+      // New user without explicit password must fail cleanly instead of guessing a bypass password
+      return c.json({ error: 'Password is required when creating a new user' }, 400);
+    }
+
+    const mobile = b.phone || b.mobile || (b.mobileNumber ? `${b.mobilePrefix || '+971'} ${b.mobileNumber}` : '');
+    const username = b.username || cleanEmail.split('@')[0];
+    const roleTier = b.roleTier || b.role_tier || existing?.role_tier || 'staff';
+    const role = b.role || b.crmProfile || b.designation || existing?.role || 'Sales Executive';
+    const crmProfile = b.crmProfile || b.crm_profile || role;
+    const orgPos = b.organizationalPosition || b.organizational_position || role;
+    const designation = b.designation || b.position || role;
+    const department = b.department || existing?.department || 'Sales & Marketing';
+    const reportsTo = b.reportsTo || b.reportingManager || b.reports_to || existing?.reports_to || 'Team Lead';
+    const image = b.image !== undefined ? b.image : (b.avatar !== undefined ? b.avatar : (existing?.image || null));
+
+    if (existing) {
+      await c.env.DB.prepare(
+        `UPDATE users SET name = ?, email = ?, username = ?, password_hash = ?, role = ?, role_tier = ?,
+         crm_profile = ?, organizational_position = ?, designation = ?, department = ?, reports_to = ?,
+         mobile = ?, dob = ?, join_date = ?, image = ?, status = ?
+         WHERE id = ?`
+      ).bind(
+        b.name || existing.name,
+        cleanEmail,
+        username,
+        passwordHash,
+        role,
+        roleTier,
+        crmProfile,
+        orgPos,
+        designation,
+        department,
+        reportsTo,
+        mobile,
+        b.dob || existing.dob || '',
+        b.joinDate || existing.join_date || '',
+        image,
+        b.status || existing.status || 'Active',
+        id
+      ).run();
+    } else {
+      await c.env.DB.prepare(
+        `INSERT INTO users (id, name, email, username, password_hash, role, role_tier, crm_profile, organizational_position, designation, department, reports_to, mobile, dob, join_date, image, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        id,
+        b.name || 'Employee',
+        cleanEmail,
+        username,
+        passwordHash,
+        role,
+        roleTier,
+        crmProfile,
+        orgPos,
+        designation,
+        department,
+        reportsTo,
+        mobile,
+        b.dob || '',
+        b.joinDate || '',
+        image,
+        b.status || 'Active'
+      ).run();
+    }
+
+    const updatedRow = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    return c.json({ success: true, id, user: sanitizeUserRow(updatedRow) });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.delete('/api/users/:id', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
+    await c.env.DB.prepare('DELETE FROM users WHERE id = ? OR LOWER(email) = LOWER(?)').bind(id, id).run();
+    return c.json({ success: true });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
 });
 
 // ==============================================================
-// 2. OPPORTUNITIES PIPELINE ENDPOINTS
+// 3. OPPORTUNITIES PIPELINE ENDPOINTS
 // ==============================================================
 app.get('/api/opportunities', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const { results } = await c.env.DB.prepare('SELECT * FROM opportunities ORDER BY created_at DESC').all();
-    return c.json(results || []);
+    const formatted = (results || []).map((row) => {
+      const extra = parseJsonSafe(row.data_json, {});
+      return {
+        ...extra,
+        id: row.id,
+        code: row.code,
+        opportunityNumber: extra.opportunityNumber || row.code,
+        title: row.title,
+        name: extra.name || row.title,
+        opportunityTitle: extra.opportunityTitle || row.title,
+        customer: row.customer,
+        customerName: extra.customerName || row.customer,
+        owner: row.owner,
+        opportunityOwner: extra.opportunityOwner || row.owner,
+        stage: row.stage,
+        winProbability: row.win_probability,
+        probability: row.win_probability,
+        rawAmount: row.amount,
+        amount: extra.amount || row.amount,
+        closeDate: row.close_date,
+        date: row.date,
+        oppDate: extra.oppDate || row.date,
+        status: row.status
+      };
+    });
+    return c.json(formatted);
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -282,24 +640,33 @@ app.get('/api/opportunities', async (c) => {
 
 app.post('/api/opportunities', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `opp-${Date.now()}`;
+    const id = String(b.id || `opp-${Date.now()}`);
+    const code = b.code || b.opportunityNumber || `CTEQ#${Date.now()}`;
+    const title = b.title || b.opportunityTitle || b.name || 'Opportunity';
+    const customer = b.customer || b.customerName || 'Customer';
+    const owner = b.owner || b.opportunityOwner || 'Super Admin';
+    const amt = parseFloat(String(b.rawAmount ?? b.amount ?? 0).replace(/[^0-9.]/g, '')) || 0;
+    const prob = Number(b.winProbability ?? b.win_probability ?? b.probability ?? 10);
+
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO opportunities (id, code, title, customer, owner, stage, win_probability, amount, close_date, date, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO opportunities (id, code, title, customer, owner, stage, win_probability, amount, close_date, date, status, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       id,
-      b.code || `CTEQ#${Date.now()}`,
-      b.title || 'Product Inquiry',
-      b.customer || 'Commercial Client',
-      b.owner || 'MUHAMMED RISWAN',
+      code,
+      title,
+      customer,
+      owner,
       b.stage || 'Enquiry',
-      Number(b.win_probability || b.winProbability || 10),
-      Number(b.amount || 0),
-      b.close_date || b.closeDate || '28-11-2026',
-      b.date || '16-11-2026',
-      b.status || 'Open'
+      prob,
+      amt,
+      b.closeDate || b.close_date || '',
+      b.date || b.oppDate || b.opportunityDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      b.status || 'Open',
+      JSON.stringify(b)
     ).run();
-    return c.json({ success: true, id });
+    return c.json({ success: true, id, code });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
@@ -307,7 +674,8 @@ app.post('/api/opportunities', async (c) => {
 
 app.delete('/api/opportunities/:id', async (c) => {
   try {
-    const id = c.req.param('id');
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM opportunities WHERE id = ? OR code = ?').bind(id, id).run();
     return c.json({ success: true });
   } catch (err) {
@@ -316,10 +684,11 @@ app.delete('/api/opportunities/:id', async (c) => {
 });
 
 // ==============================================================
-// 3. PAYMENT RECEIPTS ENDPOINTS
+// 4. PAYMENT RECEIPTS ENDPOINTS
 // ==============================================================
 app.get('/api/receipts', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const { results: receipts } = await c.env.DB.prepare('SELECT * FROM receipts ORDER BY created_at DESC').all();
     const { results: items } = await c.env.DB.prepare('SELECT * FROM document_items WHERE document_type = "RECEIPT"').all();
 
@@ -337,19 +706,29 @@ app.get('/api/receipts', async (c) => {
       });
     });
 
-    const enriched = (receipts || []).map((r) => ({
-      ...r,
-      receiptNo: r.receipt_no,
-      type: r.payment_type,
-      bankName: r.bank_name,
-      refNo: r.ref_no,
-      invoiceRef: r.invoice_ref,
-      createdBy: r.created_by,
-      shippingCost: r.shipping_cost,
-      rawAmount: r.amount,
-      amount: `AED ${Number(r.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      products: itemsMap[r.receipt_no] || itemsMap[r.id] || []
-    }));
+    const enriched = (receipts || []).map((r) => {
+      const extra = parseJsonSafe(r.data_json, {});
+      const dbItems = itemsMap[r.receipt_no] || itemsMap[r.id] || [];
+      return {
+        ...extra,
+        id: r.id,
+        receiptNo: r.receipt_no,
+        customer: r.customer,
+        type: r.payment_type,
+        bankName: r.bank_name,
+        refNo: r.ref_no,
+        invoiceRef: r.invoice_ref,
+        createdBy: r.created_by,
+        shippingCost: r.shipping_cost,
+        tags: r.tags,
+        notes: r.notes,
+        date: r.date,
+        status: r.status,
+        rawAmount: r.amount,
+        amount: `AED ${Number(r.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        products: dbItems.length > 0 ? dbItems : (extra.products || [])
+      };
+    });
 
     return c.json(enriched);
   } catch (err) {
@@ -359,27 +738,29 @@ app.get('/api/receipts', async (c) => {
 
 app.post('/api/receipts', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `rec-${Date.now()}`;
+    const id = String(b.id || `rec-${Date.now()}`);
     const receiptNo = b.receiptNo || b.receipt_no || `CTRV#${Date.now()}`;
 
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO receipts (id, receipt_no, customer, payment_type, bank_name, ref_no, invoice_ref, amount, shipping_cost, status, created_by, tags, notes, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO receipts (id, receipt_no, customer, payment_type, bank_name, ref_no, invoice_ref, amount, shipping_cost, status, created_by, tags, notes, date, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       id,
       receiptNo,
-      b.customer || 'Commercial Client',
+      b.customer || 'Customer',
       b.type || b.payment_type || 'Cash',
       b.bankName || b.bank_name || 'Cash Counter',
       b.refNo || b.ref_no || `CASH-REC-${Date.now()}`,
       b.invoiceRef || b.invoice_ref || '',
-      parseFloat(String(b.rawAmount || b.amount || '0').replace(/[^0-9.]/g, '')) || 0,
+      parseFloat(String(b.rawAmount ?? b.amount ?? '0').replace(/[^0-9.]/g, '')) || 0,
       parseFloat(String(b.shippingCost || '0').replace(/[^0-9.]/g, '')) || 0,
       b.status || 'Cleared',
-      b.createdBy || b.created_by || 'MUHAMMED RISWAN',
+      b.createdBy || b.created_by || 'Super Admin',
       b.tags || '',
       b.notes || '',
-      b.date || '16-11-2026'
+      b.date || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      JSON.stringify(b)
     ).run();
 
     if (b.products && Array.isArray(b.products)) {
@@ -409,7 +790,8 @@ app.post('/api/receipts', async (c) => {
 
 app.delete('/api/receipts/:id', async (c) => {
   try {
-    const id = c.req.param('id');
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM receipts WHERE id = ? OR receipt_no = ?').bind(id, id).run();
     await c.env.DB.prepare('DELETE FROM document_items WHERE document_id = ?').bind(id).run();
     return c.json({ success: true });
@@ -419,25 +801,46 @@ app.delete('/api/receipts/:id', async (c) => {
 });
 
 // ==============================================================
-// 4. INVENTORY & STOCK ENDPOINTS
+// 5. INVENTORY PRODUCTS & CATEGORIES ENDPOINTS
 // ==============================================================
 app.get('/api/inventory', async (c) => {
   try {
-    const { results } = await c.env.DB.prepare('SELECT * FROM inventory_products ORDER BY product_name ASC').all();
-    const formatted = (results || []).map((p) => ({
-      id: p.id,
-      name: p.product_name,
-      code: p.product_code,
-      category: p.category,
-      sellingPrice: p.selling_price,
-      purchasePrice: p.purchase_price,
-      stock: p.stock_quantity,
-      unit: p.unit || 'PCS',
-      lowStockAlert: p.low_stock_alert || 5,
-      image1: p.primary_image,
-      image2: p.spec_image,
-      description: p.description
-    }));
+    await ensureSchema(c.env.DB);
+    const { results } = await c.env.DB.prepare('SELECT * FROM inventory_products ORDER BY created_at DESC, product_name ASC').all();
+    const formatted = (results || []).map((p) => {
+      const qty = Number(p.stock_quantity || 0);
+      const minStock = Number(p.low_stock_alert || 5);
+      let status = 'In Stock';
+      if (qty <= 0) status = 'Out of Stock';
+      else if (qty <= minStock) status = 'Low Stock';
+      return {
+        id: p.id,
+        product_name: p.product_name,
+        name: p.product_name,
+        product_code: p.product_code,
+        code: p.product_code,
+        category_id: p.category || 'general',
+        category: p.category || 'general',
+        selling_price: Number(p.selling_price || 0),
+        sellingPrice: Number(p.selling_price || 0),
+        purchase_price: Number(p.purchase_price || 0),
+        purchasePrice: Number(p.purchase_price || 0),
+        shipping_cost: Number(p.shipping_cost || 0),
+        shippingCost: Number(p.shipping_cost || 0),
+        quantity: qty,
+        stock: qty,
+        unit: p.unit || 'PCS',
+        min_stock: minStock,
+        lowStockAlert: minStock,
+        product_image: p.primary_image || '',
+        image1: p.primary_image || '',
+        product_image2: p.spec_image || '',
+        image2: p.spec_image || '',
+        description: p.description || '',
+        status,
+        created_at: p.created_at
+      };
+    });
     return c.json(formatted);
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -446,22 +849,29 @@ app.get('/api/inventory', async (c) => {
 
 app.post('/api/inventory', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `prod-${Date.now()}`;
+    const id = String(b.id || `prod-${Date.now()}`);
+    const code = b.product_code || b.code || `PRD-${Date.now().toString().slice(-6)}`;
+    const name = b.product_name || b.name || 'Product';
+
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO inventory_products (id, product_name, product_code, category, selling_price, purchase_price, stock_quantity, unit, low_stock_alert, primary_image, spec_image, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      `INSERT OR REPLACE INTO inventory_products
+       (id, product_name, product_code, category, selling_price, purchase_price, shipping_cost, stock_quantity, unit, low_stock_alert, primary_image, spec_image, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
-      b.name || b.product_name,
-      b.code || b.product_code,
-      b.category || 'General',
-      Number(b.sellingPrice || b.selling_price || 0),
-      b.purchasePrice !== undefined ? Number(b.purchasePrice) : null,
-      Number(b.stock || b.stock_quantity || 0),
+      name,
+      code,
+      b.category_id || b.category || 'general',
+      Number(b.selling_price ?? b.sellingPrice ?? 0),
+      Number(b.purchase_price ?? b.purchasePrice ?? 0),
+      Number(b.shipping_cost ?? b.shippingCost ?? 0),
+      Number(b.quantity ?? b.stock ?? b.stock_quantity ?? 0),
       b.unit || 'PCS',
-      Number(b.lowStockAlert || b.low_stock_alert || 5),
-      b.image1 || b.primary_image || null,
-      b.image2 || b.spec_image || null,
+      Number(b.min_stock ?? b.lowStockAlert ?? b.low_stock_alert ?? 5),
+      b.product_image || b.image1 || b.primary_image || '',
+      b.product_image2 || b.image2 || b.spec_image || '',
       b.description || ''
     ).run();
     return c.json({ success: true, id });
@@ -472,7 +882,8 @@ app.post('/api/inventory', async (c) => {
 
 app.delete('/api/inventory/:id', async (c) => {
   try {
-    const id = c.req.param('id');
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM inventory_products WHERE id = ? OR product_code = ?').bind(id, id).run();
     return c.json({ success: true });
   } catch (err) {
@@ -480,22 +891,57 @@ app.delete('/api/inventory/:id', async (c) => {
   }
 });
 
+app.get('/api/inventory-categories', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const { results } = await c.env.DB.prepare('SELECT * FROM inventory_categories ORDER BY name ASC').all();
+    return c.json(results || []);
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/inventory-categories', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const b = await c.req.json();
+    const id = String(b.id || String(b.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_'));
+    await c.env.DB.prepare(
+      'INSERT OR REPLACE INTO inventory_categories (id, name, code) VALUES (?, ?, ?)'
+    ).bind(id, b.name || id, b.code || id.slice(0, 3).toUpperCase()).run();
+    return c.json({ success: true, id });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
 // ==============================================================
-// 5. TAX INVOICES ENDPOINTS
+// 6. TAX INVOICES ENDPOINTS
 // ==============================================================
 app.get('/api/invoices', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const { results } = await c.env.DB.prepare('SELECT * FROM invoices ORDER BY created_at DESC').all();
-    const formatted = (results || []).map((inv) => ({
-      ...inv,
-      invoiceNo: inv.invoice_no,
-      orderRef: inv.order_ref,
-      advancePaid: inv.advance_paid,
-      rawAmount: inv.amount,
-      amount: `AED ${Number(inv.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      paid: `AED ${Number(inv.advance_paid).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-      balance: `AED ${Number(inv.balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    }));
+    const formatted = (results || []).map((inv) => {
+      const extra = parseJsonSafe(inv.data_json, {});
+      return {
+        ...extra,
+        id: inv.id,
+        invoiceNo: inv.invoice_no,
+        invoiceNumber: extra.invoiceNumber || inv.invoice_no,
+        orderRef: inv.order_ref,
+        customer: inv.customer,
+        owner: inv.owner,
+        trn: inv.trn,
+        date: inv.date,
+        status: inv.status,
+        advancePaid: inv.advance_paid,
+        rawAmount: inv.amount,
+        amount: `AED ${Number(inv.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        paid: `AED ${Number(inv.advance_paid).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        balance: `AED ${Number(inv.balance).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      };
+    });
     return c.json(formatted);
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -504,27 +950,29 @@ app.get('/api/invoices', async (c) => {
 
 app.post('/api/invoices', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `inv-${Date.now()}`;
-    const invoiceNo = b.invoiceNo || b.invoice_no || `CTINV#${Date.now()}`;
-    const amt = parseFloat(String(b.rawAmount || b.amount || 0).replace(/[^0-9.]/g, '')) || 0;
-    const adv = parseFloat(String(b.advancePaid || b.advance_paid || 0).replace(/[^0-9.]/g, '')) || 0;
+    const id = String(b.id || `inv-${Date.now()}`);
+    const invoiceNo = b.invoiceNo || b.invoiceNumber || b.invoice_no || `CTINV#${Date.now()}`;
+    const amt = parseFloat(String(b.rawAmount ?? b.amount ?? 0).replace(/[^0-9.]/g, '')) || 0;
+    const adv = parseFloat(String(b.advancePaid ?? b.paid ?? b.advance_paid ?? 0).replace(/[^0-9.]/g, '')) || 0;
     const bal = Math.max(0, amt - adv);
 
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO invoices (id, invoice_no, order_ref, customer, owner, amount, advance_paid, balance, status, trn, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO invoices (id, invoice_no, order_ref, customer, owner, amount, advance_paid, balance, status, trn, date, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       id,
       invoiceNo,
-      b.orderRef || b.order_ref || '',
-      b.customer || 'Commercial Client',
-      b.owner || 'MUHAMMED RISWAN',
+      b.orderRef || b.orderNo || b.order_ref || '',
+      b.customer || 'Customer',
+      b.owner || 'Super Admin',
       amt,
       adv,
       bal,
       b.status || 'Pending',
-      b.trn || '100 234 567 800 003',
-      b.date || '16-11-2026'
+      b.trn || '',
+      b.date || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      JSON.stringify(b)
     ).run();
 
     return c.json({ success: true, id, invoiceNo });
@@ -533,17 +981,41 @@ app.post('/api/invoices', async (c) => {
   }
 });
 
+app.delete('/api/invoices/:id', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
+    await c.env.DB.prepare('DELETE FROM invoices WHERE id = ? OR invoice_no = ?').bind(id, id).run();
+    return c.json({ success: true });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
 // ==============================================================
-// 6. QUOTATIONS / COMMERCIAL OFFERS ENDPOINTS
+// 7. QUOTATIONS / COMMERCIAL OFFERS ENDPOINTS
 // ==============================================================
 app.get('/api/quotations', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const { results } = await c.env.DB.prepare('SELECT * FROM quotations ORDER BY created_at DESC').all();
-    const formatted = (results || []).map((q) => ({
-      ...q,
-      quotationNo: q.quotation_no,
-      opportunityRef: q.opportunity_ref
-    }));
+    const formatted = (results || []).map((q) => {
+      const extra = parseJsonSafe(q.data_json, {});
+      return {
+        ...extra,
+        id: q.id,
+        quotationNo: q.quotation_no,
+        quotationNumber: extra.quotationNumber || q.quotation_no,
+        opportunityRef: q.opportunity_ref,
+        customer: q.customer,
+        owner: q.owner,
+        subtotal: q.subtotal,
+        vat: extra.vat || q.vat,
+        total: extra.total || q.total,
+        status: q.status,
+        date: q.date
+      };
+    });
     return c.json(formatted);
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -552,22 +1024,28 @@ app.get('/api/quotations', async (c) => {
 
 app.post('/api/quotations', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `quot-${Date.now()}`;
-    const quotNo = b.quotationNo || b.quotation_no || `CTQUOT#${Date.now()}`;
+    const id = String(b.id || `quot-${Date.now()}`);
+    const quotNo = b.quotationNo || b.quotationNumber || b.quotation_no || `CTSQ#${Date.now()}`;
+    const sub = parseFloat(String(b.rawAmount ?? b.subtotal ?? b.amount ?? 0).replace(/[^0-9.]/g, '')) || 0;
+    const vat = parseFloat(String(b.vat ?? 0).replace(/[^0-9.]/g, '')) || 0;
+    const tot = parseFloat(String(b.total ?? sub + vat).replace(/[^0-9.]/g, '')) || 0;
+
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO quotations (id, quotation_no, opportunity_ref, customer, owner, subtotal, vat, total, status, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO quotations (id, quotation_no, opportunity_ref, customer, owner, subtotal, vat, total, status, date, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       id,
       quotNo,
-      b.opportunityRef || b.opportunity_ref || '',
-      b.customer || 'Commercial Client',
-      b.owner || 'MUHAMMED RISWAN',
-      Number(b.subtotal || 0),
-      Number(b.vat || 0),
-      Number(b.total || 0),
-      b.status || 'Draft',
-      b.date || '16-11-2026'
+      b.opportunityRef || b.opportunityCode || b.opportunity_ref || '',
+      b.customer || b.customerName || 'Customer',
+      b.owner || 'Super Admin',
+      sub,
+      vat,
+      tot,
+      b.status || 'Pending',
+      b.date || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      JSON.stringify(b)
     ).run();
     return c.json({ success: true, id, quotationNo: quotNo });
   } catch (err) {
@@ -577,7 +1055,8 @@ app.post('/api/quotations', async (c) => {
 
 app.delete('/api/quotations/:id', async (c) => {
   try {
-    const id = c.req.param('id');
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM quotations WHERE id = ? OR quotation_no = ?').bind(id, id).run();
     return c.json({ success: true });
   } catch (err) {
@@ -586,16 +1065,27 @@ app.delete('/api/quotations/:id', async (c) => {
 });
 
 // ==============================================================
-// 7. SALES ORDERS ENDPOINTS
+// 8. SALES ORDERS ENDPOINTS
 // ==============================================================
 app.get('/api/orders', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const { results } = await c.env.DB.prepare('SELECT * FROM sales_orders ORDER BY created_at DESC').all();
-    const formatted = (results || []).map((o) => ({
-      ...o,
-      orderNo: o.order_no,
-      quotationRef: o.quotation_ref
-    }));
+    const formatted = (results || []).map((o) => {
+      const extra = parseJsonSafe(o.data_json, {});
+      return {
+        ...extra,
+        id: o.id,
+        orderNo: o.order_no,
+        orderNumber: extra.orderNumber || o.order_no,
+        quotationRef: o.quotation_ref,
+        customer: o.customer,
+        owner: o.owner,
+        total: extra.total || o.total,
+        status: o.status,
+        date: o.date
+      };
+    });
     return c.json(formatted);
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -604,20 +1094,24 @@ app.get('/api/orders', async (c) => {
 
 app.post('/api/orders', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `ord-${Date.now()}`;
-    const ordNo = b.orderNo || b.order_no || `CTSO#${Date.now()}`;
+    const id = String(b.id || `ord-${Date.now()}`);
+    const ordNo = b.orderNo || b.orderNumber || b.order_no || `CTSO#${Date.now()}`;
+    const tot = parseFloat(String(b.rawAmount ?? b.total ?? b.amount ?? 0).replace(/[^0-9.]/g, '')) || 0;
+
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO sales_orders (id, order_no, quotation_ref, customer, owner, total, status, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO sales_orders (id, order_no, quotation_ref, customer, owner, total, status, date, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       id,
       ordNo,
-      b.quotationRef || b.quotation_ref || '',
-      b.customer || 'Commercial Client',
-      b.owner || 'MUHAMMED RISWAN',
-      Number(b.total || 0),
-      b.status || 'Pending',
-      b.date || '16-11-2026'
+      b.quotationRef || b.commercialOfferNumber || b.quotation_ref || '',
+      b.customer || b.customerName || 'Customer',
+      b.owner || b.orderOwner || 'Super Admin',
+      tot,
+      b.status || b.orderStatus || 'Pending',
+      b.date || b.orderDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      JSON.stringify(b)
     ).run();
     return c.json({ success: true, id, orderNo: ordNo });
   } catch (err) {
@@ -627,7 +1121,8 @@ app.post('/api/orders', async (c) => {
 
 app.delete('/api/orders/:id', async (c) => {
   try {
-    const id = c.req.param('id');
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM sales_orders WHERE id = ? OR order_no = ?').bind(id, id).run();
     return c.json({ success: true });
   } catch (err) {
@@ -636,19 +1131,27 @@ app.delete('/api/orders/:id', async (c) => {
 });
 
 // ==============================================================
-// 8. LEADS ENDPOINTS
+// 9. LEADS ENDPOINTS
 // ==============================================================
 app.get('/api/leads', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const { results } = await c.env.DB.prepare('SELECT * FROM leads ORDER BY created_at DESC').all();
-    const formatted = (results || []).map((l) => ({
-      ...l,
-      name: l.lead_name,
-      company: l.company_name,
-      email: l.contact_email,
-      phone: l.contact_phone,
-      assignedTo: l.assigned_to
-    }));
+    const formatted = (results || []).map((l) => {
+      const extra = parseJsonSafe(l.data_json, {});
+      return {
+        ...extra,
+        id: l.id,
+        name: extra.name || l.lead_name,
+        company: extra.company || l.company_name,
+        email: extra.email || l.contact_email,
+        phone: extra.phone || l.contact_phone,
+        source: extra.source || l.source,
+        assignedTo: extra.assignedTo || l.assigned_to,
+        status: extra.status || l.status,
+        notes: extra.notes || l.notes
+      };
+    });
     return c.json(formatted);
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -657,20 +1160,22 @@ app.get('/api/leads', async (c) => {
 
 app.post('/api/leads', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `lead-${Date.now()}`;
+    const id = String(b.id || `lead-${Date.now()}`);
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO leads (id, lead_name, company_name, contact_email, contact_phone, source, assigned_to, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO leads (id, lead_name, company_name, contact_email, contact_phone, source, assigned_to, status, notes, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       id,
-      b.name || b.lead_name || 'New Inbound Lead',
+      b.name || b.lead_name || 'Lead',
       b.company || b.company_name || '',
       b.email || b.contact_email || '',
-      b.phone || b.contact_phone || '',
+      b.phone || b.mobile || b.contact_phone || '',
       b.source || 'Inbound Direct',
-      b.assignedTo || b.assigned_to || 'MUHAMMED RISWAN',
+      b.assignedTo || b.owner || b.assigned_to || '',
       b.status || 'Pending',
-      b.notes || ''
+      b.notes || '',
+      JSON.stringify(b)
     ).run();
     return c.json({ success: true, id });
   } catch (err) {
@@ -680,7 +1185,8 @@ app.post('/api/leads', async (c) => {
 
 app.delete('/api/leads/:id', async (c) => {
   try {
-    const id = c.req.param('id');
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM leads WHERE id = ?').bind(id).run();
     return c.json({ success: true });
   } catch (err) {
@@ -689,16 +1195,25 @@ app.delete('/api/leads/:id', async (c) => {
 });
 
 // ==============================================================
-// 9. TASKS ENDPOINTS
+// 10. TASKS ENDPOINTS
 // ==============================================================
 app.get('/api/tasks', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const { results } = await c.env.DB.prepare('SELECT * FROM tasks ORDER BY created_at DESC').all();
-    const formatted = (results || []).map((t) => ({
-      ...t,
-      assignedTo: t.assigned_to,
-      dueDate: t.due_date
-    }));
+    const formatted = (results || []).map((t) => {
+      const extra = parseJsonSafe(t.data_json, {});
+      return {
+        ...extra,
+        id: t.id,
+        title: extra.title || t.title,
+        customer: extra.customer || t.customer,
+        assignedTo: extra.assignedTo || t.assigned_to,
+        priority: extra.priority || t.priority,
+        dueDate: extra.dueDate || t.due_date,
+        status: extra.status || t.status
+      };
+    });
     return c.json(formatted);
   } catch (err) {
     return c.json({ error: err.message }, 500);
@@ -707,18 +1222,20 @@ app.get('/api/tasks', async (c) => {
 
 app.post('/api/tasks', async (c) => {
   try {
+    await ensureSchema(c.env.DB);
     const b = await c.req.json();
-    const id = b.id || `task-${Date.now()}`;
+    const id = String(b.id || `task-${Date.now()}`);
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO tasks (id, title, customer, assigned_to, priority, due_date, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT OR REPLACE INTO tasks (id, title, customer, assigned_to, priority, due_date, status, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(
       id,
       b.title || 'Follow up task',
       b.customer || '',
-      b.assignedTo || b.assigned_to || 'MUHAMMED RISWAN',
+      b.assignedTo || b.assignee || b.assigned_to || '',
       b.priority || 'Medium',
-      b.dueDate || b.due_date || '28-11-2026',
-      b.status || 'Pending'
+      b.dueDate || b.due_date || '',
+      b.status || 'Pending',
+      JSON.stringify(b)
     ).run();
     return c.json({ success: true, id });
   } catch (err) {
@@ -728,7 +1245,8 @@ app.post('/api/tasks', async (c) => {
 
 app.delete('/api/tasks/:id', async (c) => {
   try {
-    const id = c.req.param('id');
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM tasks WHERE id = ?').bind(id).run();
     return c.json({ success: true });
   } catch (err) {
@@ -737,12 +1255,125 @@ app.delete('/api/tasks/:id', async (c) => {
 });
 
 // ==============================================================
-// 10. CUSTOMERS ENDPOINTS
+// 11. CUSTOMERS & CONTACTS ENDPOINTS
 // ==============================================================
 app.get('/api/customers', async (c) => {
   try {
-    const { results } = await c.env.DB.prepare('SELECT * FROM customers ORDER BY name ASC').all();
-    return c.json(results || []);
+    await ensureSchema(c.env.DB);
+    const { results } = await c.env.DB.prepare('SELECT * FROM customers ORDER BY created_at DESC, name ASC').all();
+    const formatted = (results || []).map((row) => {
+      const extra = parseJsonSafe(row.data_json, {});
+      return {
+        ...extra,
+        id: row.id,
+        name: extra.name || row.name,
+        primaryContact: extra.primaryContact || row.contact_person || 'General Representative',
+        email: extra.email || row.email || '',
+        phone: extra.phone || row.phone || '',
+        address: extra.address || row.address || '',
+        trn: extra.trn || row.trn || ''
+      };
+    });
+    return c.json(formatted);
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/customers', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const b = await c.req.json();
+    const id = String(b.id || `cust-${Date.now()}`);
+    await c.env.DB.prepare(
+      'INSERT OR REPLACE INTO customers (id, name, contact_person, email, phone, address, trn, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      id,
+      b.name || 'Customer',
+      b.primaryContact || b.contact_person || 'General Representative',
+      b.email || '',
+      b.phone || b.contactPhone || '',
+      b.address || '',
+      b.trn || '',
+      JSON.stringify(b)
+    ).run();
+    return c.json({ success: true, id });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.delete('/api/customers/:id', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
+    await c.env.DB.prepare('DELETE FROM customers WHERE id = ? OR LOWER(name) = LOWER(?)').bind(id, id).run();
+    return c.json({ success: true });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get('/api/contacts', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const { results } = await c.env.DB.prepare('SELECT * FROM contacts ORDER BY created_at DESC, name ASC').all();
+    const formatted = (results || []).map((row) => {
+      const extra = parseJsonSafe(row.data_json, {});
+      return {
+        ...extra,
+        id: row.id,
+        name: extra.name || row.name,
+        designation: extra.designation || row.designation || '',
+        customerName: extra.customerName || row.customer_name || '',
+        owner: extra.owner || row.owner || '',
+        mobile: extra.mobile || row.mobile || '',
+        email: extra.email || row.email || '',
+        location: extra.location || row.location || '',
+        address: extra.address || row.address || '',
+        country: extra.country || row.country || 'United Arab Emirates',
+        isPrimary: Boolean(row.is_primary)
+      };
+    });
+    return c.json(formatted);
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/contacts', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const b = await c.req.json();
+    const id = String(b.id || `cont-${Date.now()}`);
+    await c.env.DB.prepare(
+      'INSERT OR REPLACE INTO contacts (id, name, designation, customer_name, owner, mobile, email, location, address, country, is_primary, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      id,
+      b.name || 'Contact',
+      b.designation || '',
+      b.customerName || '',
+      b.owner || '',
+      b.mobile || '',
+      b.email || '',
+      b.location || '',
+      b.address || '',
+      b.country || 'United Arab Emirates',
+      b.isPrimary ? 1 : 0,
+      JSON.stringify(b)
+    ).run();
+    return c.json({ success: true, id });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.delete('/api/contacts/:id', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
+    await c.env.DB.prepare('DELETE FROM contacts WHERE id = ?').bind(id).run();
+    return c.json({ success: true });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }

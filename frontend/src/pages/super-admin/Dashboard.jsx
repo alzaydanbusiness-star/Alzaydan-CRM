@@ -26,7 +26,31 @@ import ReportManager from './reports/ReportManager';
 import UsersDirectoryView from './users/UsersDirectoryView';
 import SettingsView from './settings/SettingsView';
 import InventoryView from './inventory/InventoryView';
-import { getStoredUsers, isSalesExecutive, filterTasksByRole, filterLeadsByRole, canAccessSettings, canAccessReports } from '../../utils/userDirectory';
+import {
+  getStoredUsers,
+  syncUsersFromD1,
+  isSalesExecutive,
+  filterTasksByRole,
+  filterLeadsByRole,
+  canAccessSettings,
+  canAccessReports
+} from '../../utils/userDirectory';
+import {
+  refreshSessionFromApi,
+  fetchLeadsFromApi,
+  saveLeadToApi,
+  fetchCustomersFromApi,
+  saveCustomerToApi,
+  fetchOpportunitiesFromApi,
+  saveOpportunityToApi,
+  fetchQuotationsFromApi,
+  fetchOrdersFromApi,
+  fetchInvoicesFromApi,
+  fetchReceiptsFromApi,
+  fetchTasksFromApi,
+  saveTaskToApi
+} from '../../api/crmApi';
+import { syncInventoryFromD1 } from '../../utils/inventoryStorage';
 
 export default function SuperAdminDashboard({
   initialNav = 'Dashboard',
@@ -129,125 +153,101 @@ export default function SuperAdminDashboard({
   const [salesSubTab, setSalesSubTab] = useState(initialSalesSubTab);
   const [customerSubTab, setCustomerSubTab] = useState(initialCustomerSubTab);
 
-  // Interactive Live Data States (Initialized safely, preserving existing user data)
-  const [tasks, setTasks] = useState(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_task_list');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [leads, setLeads] = useState(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_leads');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {}
-    return [];
-  });
+  // Interactive Live Data States (Database-First from Cloudflare D1, Zero Mock Data)
+  const [tasks, setTasks] = useState([]);
+  const [leads, setLeads] = useState([]);
   const [_activities, setActivities] = useState([]);
   const [employees, setEmployees] = useState(() => getStoredUsers());
-  const [customers, setCustomers] = useState(() => {
+  const [customers, setCustomers] = useState([]);
+  const [opportunities, setOpportunities] = useState([]);
+  const [quotations, setQuotations] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [salesTransactions, setSalesTransactions] = useState([]);
+
+  // Load all live company records from Cloudflare D1 on mount
+  const loadDashboardData = async () => {
     try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+      const [
+        apiUsers,
+        apiLeads,
+        apiCustomers,
+        apiOpps,
+        apiQuots,
+        apiOrders,
+        apiInvoices,
+        apiReceipts,
+        apiTasks
+      ] = await Promise.all([
+        syncUsersFromD1().catch(() => null),
+        fetchLeadsFromApi().catch(() => null),
+        fetchCustomersFromApi().catch(() => null),
+        fetchOpportunitiesFromApi().catch(() => null),
+        fetchQuotationsFromApi().catch(() => null),
+        fetchOrdersFromApi().catch(() => null),
+        fetchInvoicesFromApi().catch(() => null),
+        fetchReceiptsFromApi().catch(() => null),
+        fetchTasksFromApi().catch(() => null),
+        syncInventoryFromD1().catch(() => null)
+      ]);
+
+      if (Array.isArray(apiUsers)) setEmployees(apiUsers);
+      if (Array.isArray(apiLeads)) setLeads(apiLeads);
+      if (Array.isArray(apiCustomers)) setCustomers(apiCustomers);
+      if (Array.isArray(apiOpps)) {
+        setOpportunities(apiOpps.map(normalizeOpportunity).filter(Boolean));
       }
+      if (Array.isArray(apiQuots)) setQuotations(apiQuots);
+      if (Array.isArray(apiOrders)) setOrders(apiOrders);
+      if (Array.isArray(apiInvoices)) setInvoices(apiInvoices);
+      if (Array.isArray(apiReceipts)) setReceipts(apiReceipts);
+      if (Array.isArray(apiTasks)) setTasks(apiTasks);
     } catch {}
-    return [];
-  });
-  const [opportunities, setOpportunities] = useState(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_opportunities');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_opp_ids') || '[]');
-          return parsed.filter((o) => !deleted.includes(o.id) && !deleted.includes(o.code)).map(normalizeOpportunity).filter(Boolean);
-        }
-      }
-    } catch {}
-    return [];
-  });
-  const [salesTransactions, setSalesTransactions] = useState(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_transactions');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return [];
-  });
-
-  // Sync state to localStorage safely (persisting empty list when items are deleted)
-  useEffect(() => {
-    if (Array.isArray(leads)) {
-      try {
-        localStorage.setItem('alzaydan_crm_leads', JSON.stringify(leads));
-      } catch {}
-    }
-  }, [leads]);
+  };
 
   useEffect(() => {
-    if (Array.isArray(opportunities)) {
-      try {
-        localStorage.setItem('alzaydan_crm_opportunities', JSON.stringify(opportunities));
-      } catch {}
-    }
-  }, [opportunities]);
-
-  useEffect(() => {
-    if (Array.isArray(customers)) {
-      try {
-        localStorage.setItem('alzaydan_crm_customers', JSON.stringify(customers));
-      } catch {}
-    }
-  }, [customers]);
-
-  // Synchronize in-memory Dashboard state when leads or customers are updated/deleted elsewhere
-  useEffect(() => {
-    const handleLeadSync = () => {
-      try {
-        const saved = localStorage.getItem('alzaydan_crm_leads');
-        if (saved !== null) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setLeads(parsed);
-        }
-      } catch {}
-    };
-    const handleCustSync = () => {
-      try {
-        const saved = localStorage.getItem('alzaydan_crm_customers');
-        if (saved !== null) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setCustomers(parsed);
-        }
-      } catch {}
-    };
-    const handleSalesSync = () => {
-      try {
-        const saved = localStorage.getItem('alzaydan_crm_opportunities');
-        if (saved !== null) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) {
-            const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_opp_ids') || '[]');
-            setOpportunities(parsed.filter((o) => !deleted.includes(o.id) && !deleted.includes(o.code)).map(normalizeOpportunity).filter(Boolean));
+    if (currentUser?.id || currentUser?.email) {
+      refreshSessionFromApi(currentUser.id || currentUser.email)
+        .then((res) => {
+          if (res?.success && res?.user) {
+            localStorage.setItem('alzaydan_current_user', JSON.stringify(res.user));
+            setCurrentUser(res.user);
           }
-        }
-      } catch {}
+        })
+        .catch(() => {});
+    }
+    loadDashboardData();
+  }, []);
+
+  // Re-sync live states when child views create/edit/delete records
+  useEffect(() => {
+    const handleLeadSync = () => fetchLeadsFromApi().then((d) => Array.isArray(d) && setLeads(d)).catch(() => {});
+    const handleCustSync = () => fetchCustomersFromApi().then((d) => Array.isArray(d) && setCustomers(d)).catch(() => {});
+    const handleSalesSync = () => {
+      fetchOpportunitiesFromApi()
+        .then((d) => Array.isArray(d) && setOpportunities(d.map(normalizeOpportunity).filter(Boolean)))
+        .catch(() => {});
+      fetchQuotationsFromApi().then((d) => Array.isArray(d) && setQuotations(d)).catch(() => {});
+      fetchOrdersFromApi().then((d) => Array.isArray(d) && setOrders(d)).catch(() => {});
+      fetchInvoicesFromApi().then((d) => Array.isArray(d) && setInvoices(d)).catch(() => {});
+      fetchReceiptsFromApi().then((d) => Array.isArray(d) && setReceipts(d)).catch(() => {});
     };
+    const handleTaskSync = () => fetchTasksFromApi().then((d) => Array.isArray(d) && setTasks(d)).catch(() => {});
+
     window.addEventListener('alzaydan_lead_updated', handleLeadSync);
     window.addEventListener('alzaydan_customer_updated', handleCustSync);
     window.addEventListener('alzaydan_sales_sync', handleSalesSync);
+    window.addEventListener('alzaydan_quotation_updated', handleSalesSync);
+    window.addEventListener('alzaydan_order_updated', handleSalesSync);
+    window.addEventListener('alzaydan_task_updated', handleTaskSync);
     return () => {
       window.removeEventListener('alzaydan_lead_updated', handleLeadSync);
       window.removeEventListener('alzaydan_customer_updated', handleCustSync);
       window.removeEventListener('alzaydan_sales_sync', handleSalesSync);
+      window.removeEventListener('alzaydan_quotation_updated', handleSalesSync);
+      window.removeEventListener('alzaydan_order_updated', handleSalesSync);
+      window.removeEventListener('alzaydan_task_updated', handleTaskSync);
     };
   }, []);
 
@@ -262,14 +262,14 @@ export default function SuperAdminDashboard({
   // Task Toggle Handler
   const handleToggleTask = (taskId) => {
     setTasks((prev) => {
-      const updated = prev.map((t) =>
-        t.id === taskId
-          ? { ...t, completed: !t.completed, status: !t.completed ? 'Completed' : 'Pending' }
-          : t
-      );
-      try {
-        localStorage.setItem('alzaydan_crm_task_list', JSON.stringify(updated));
-      } catch {}
+      const updated = prev.map((t) => {
+        if (t.id === taskId) {
+          const nextTask = { ...t, completed: !t.completed, status: !t.completed ? 'Completed' : 'Pending' };
+          saveTaskToApi(nextTask).catch(() => {});
+          return nextTask;
+        }
+        return t;
+      });
       return updated;
     });
   };
@@ -295,19 +295,32 @@ export default function SuperAdminDashboard({
     e.preventDefault();
     if (!tempName.trim() || !tempCompany.trim()) return;
 
+    const assignedEmp = tempAssignee || currentUser?.name || employees[0]?.name || 'Super Admin';
+    const initials = assignedEmp
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((s) => s[0].toUpperCase())
+      .join('') || 'U';
+
     const newLead = {
-      id: Date.now(),
+      id: `lead-${Date.now()}`,
       name: tempName.trim(),
       company: tempCompany.trim(),
       status: 'New',
       statusColor: 'bg-blue-50 text-blue-600 border-blue-200',
-      assignedTo: 'Muhammed K',
-      assignedInitials: 'MK',
+      assignedTo: assignedEmp,
+      owner: assignedEmp,
+      createdBy: currentUser?.name || assignedEmp,
+      assignedInitials: initials,
       avatarBg: 'bg-emerald-600 text-white'
     };
 
     setLeads((prev) => [newLead, ...prev]);
-    toast.success(`Lead for "${newLead.company}" created and assigned!`);
+    saveLeadToApi(newLead)
+      .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
+      .catch(() => toast.error('Failed to save lead to database'));
+    toast.success(`Lead for "${newLead.company}" created and saved!`);
     setTempName('');
     setTempCompany('');
     setActiveModal(null);
@@ -318,16 +331,20 @@ export default function SuperAdminDashboard({
     if (!tempCompany.trim()) return;
 
     const newCust = {
-      id: Date.now(),
+      id: `cust-${Date.now()}`,
       name: tempCompany.trim(),
-      contact: tempName.trim() || 'Director',
+      primaryContact: tempName.trim() || 'General Representative',
+      contact: tempName.trim() || 'General Representative',
       industry: 'Commercial Trading',
-      country: 'UAE, Dubai',
-      value: '$300,000',
+      country: 'United Arab Emirates',
+      owner: currentUser?.name || employees[0]?.name || 'Super Admin',
       status: 'Active'
     };
 
     setCustomers((prev) => [newCust, ...prev]);
+    saveCustomerToApi(newCust)
+      .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
+      .catch(() => toast.error('Failed to save customer to database'));
     setActivities((prev) => [
       {
         id: Date.now(),
@@ -351,15 +368,21 @@ export default function SuperAdminDashboard({
     e.preventDefault();
     if (!tempName.trim()) return;
 
-    const assignedEmp = tempAssignee || employees[0]?.name || 'Super Admin';
+    const assignedEmp = tempAssignee || employees[0]?.name || currentUser?.name || 'Super Admin';
     const newTask = {
-      id: Date.now(),
+      id: `task-${Date.now()}`,
       title: tempName.trim(),
       assignedTo: assignedEmp,
+      assignee: assignedEmp,
+      createdBy: currentUser?.name || assignedEmp,
+      status: 'Pending',
       completed: false
     };
 
     setTasks((prev) => [newTask, ...prev]);
+    saveTaskToApi(newTask)
+      .then(() => window.dispatchEvent(new Event('alzaydan_task_updated')))
+      .catch(() => toast.error('Failed to save task to database'));
     toast.success(`Task created and assigned to ${assignedEmp}!`);
     setTempName('');
     setTempAssignee('');
@@ -414,13 +437,57 @@ export default function SuperAdminDashboard({
                 employeesCount={employees.length}
                 leadsCount={filterLeadsByRole(leads, currentUser).length}
                 customersCount={customers.length}
-                salesAmount={0}
+                salesAmount={invoices.reduce((sum, i) => sum + (parseFloat(String(i.rawAmount ?? i.amount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0)}
                 opportunitiesCount={opportunities.length}
                 isSalesExecutive={isRep}
               />
 
-              {/* Row 2: Commercial Sales Pipeline by Stage (Matching Reference) */}
-              <CommercialPipelineBar onViewFullPipeline={() => setActiveNav('Sales')} />
+              {/* Row 2: Commercial Sales Pipeline by Stage */}
+              <CommercialPipelineBar
+                stagesData={[
+                  {
+                    name: 'Opportunity',
+                    count: opportunities.length,
+                    value: `AED ${Math.round(opportunities.reduce((s, o) => s + (parseFloat(String(o.rawAmount ?? o.amount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0)).toLocaleString()}`,
+                    prob: '30%',
+                    wtd: `AED ${Math.round(opportunities.reduce((s, o) => s + (parseFloat(String(o.rawAmount ?? o.amount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0) * 0.3).toLocaleString()}`,
+                    barColor: 'bg-[#00277F]'
+                  },
+                  {
+                    name: 'Quotation',
+                    count: quotations.length,
+                    value: `AED ${Math.round(quotations.reduce((s, q) => s + (parseFloat(String(q.total ?? q.rawAmount ?? q.subtotal ?? 0).replace(/[^0-9.]/g, '')) || 0), 0)).toLocaleString()}`,
+                    prob: '60%',
+                    wtd: `AED ${Math.round(quotations.reduce((s, q) => s + (parseFloat(String(q.total ?? q.rawAmount ?? q.subtotal ?? 0).replace(/[^0-9.]/g, '')) || 0), 0) * 0.6).toLocaleString()}`,
+                    barColor: 'bg-[#00277F]'
+                  },
+                  {
+                    name: 'Order',
+                    count: orders.length,
+                    value: `AED ${Math.round(orders.reduce((s, o) => s + (parseFloat(String(o.total ?? o.rawAmount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0)).toLocaleString()}`,
+                    prob: '80%',
+                    wtd: `AED ${Math.round(orders.reduce((s, o) => s + (parseFloat(String(o.total ?? o.rawAmount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0) * 0.8).toLocaleString()}`,
+                    barColor: 'bg-[#00277F]'
+                  },
+                  {
+                    name: 'Invoice',
+                    count: invoices.length,
+                    value: `AED ${Math.round(invoices.reduce((s, i) => s + (parseFloat(String(i.rawAmount ?? i.amount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0)).toLocaleString()}`,
+                    prob: '95%',
+                    wtd: `AED ${Math.round(invoices.reduce((s, i) => s + (parseFloat(String(i.rawAmount ?? i.amount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0) * 0.95).toLocaleString()}`,
+                    barColor: 'bg-[#00277F]'
+                  },
+                  {
+                    name: 'Receipt',
+                    count: receipts.length,
+                    value: `AED ${Math.round(receipts.reduce((s, r) => s + (parseFloat(String(r.rawAmount ?? r.amount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0)).toLocaleString()}`,
+                    prob: '100%',
+                    wtd: `AED ${Math.round(receipts.reduce((s, r) => s + (parseFloat(String(r.rawAmount ?? r.amount ?? 0).replace(/[^0-9.]/g, '')) || 0), 0)).toLocaleString()}`,
+                    barColor: 'bg-[#00277F]'
+                  }
+                ]}
+                onViewFullPipeline={() => setActiveNav('Sales')}
+              />
 
               {/* Row 3: Recent Leads (7 cols) + Pending Tasks (5 cols) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -606,6 +673,9 @@ export default function SuperAdminDashboard({
         }}
         onAddOpportunity={(newOpp) => {
           setOpportunities((prev) => [newOpp, ...prev]);
+          saveOpportunityToApi(newOpp)
+            .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+            .catch(() => toast.error('Failed to save opportunity to database'));
         }}
         employees={employees}
         customers={customers}

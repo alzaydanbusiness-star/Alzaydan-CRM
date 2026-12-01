@@ -11,51 +11,37 @@ import {
   Camera
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { CANONICAL_SYSTEM_USERS } from '../../../utils/userDirectory';
+import { saveUserToApi } from '../../../api/crmApi';
+import { getLoggedInUser } from '../../../utils/userDirectory';
 
 function getActiveUserProfile() {
-  const canonicalSuperAdmin = CANONICAL_SYSTEM_USERS[0];
-  try {
-    const stored = localStorage.getItem('alzaydan_current_user');
-    const emps = JSON.parse(localStorage.getItem('alzaydan_custom_employees') || '[]');
-    
-    if (!stored) {
-      return canonicalSuperAdmin;
-    }
-    const user = JSON.parse(stored);
-    
-    // Look up strictly by user's email, id or name
-    const targetEmail = (user?.email || '').toLowerCase().trim();
-    const matched = emps.find(
-      (e) =>
-        (targetEmail && e.email && e.email.toLowerCase().trim() === targetEmail) ||
-        (user?.id && e.id === user.id) ||
-        (user?.name && e.name && e.name.toLowerCase().trim() === user.name.toLowerCase().trim())
-    ) || CANONICAL_SYSTEM_USERS.find(
-      (c) =>
-        (targetEmail && c.email && c.email.toLowerCase().trim() === targetEmail) ||
-        (user?.id && c.id === user.id)
-    );
-
-    const effectiveImage = user.image || user.avatar || matched?.image || matched?.avatar || canonicalSuperAdmin.image;
-
+  const user = getLoggedInUser();
+  if (!user) {
     return {
-      ...canonicalSuperAdmin,
-      ...matched,
-      ...user,
-      name: user.name || matched?.name || canonicalSuperAdmin.name,
-      email: user.email || matched?.email || canonicalSuperAdmin.email,
-      role: user.role || matched?.role || user.designation || canonicalSuperAdmin.role,
-      roleTier: user.roleTier || matched?.roleTier || canonicalSuperAdmin.roleTier,
-      designation: user.designation || matched?.designation || user.role || canonicalSuperAdmin.designation,
-      department: user.department || matched?.department || canonicalSuperAdmin.department,
-      image: effectiveImage,
-      avatar: effectiveImage,
-      isImage: Boolean(effectiveImage)
+      name: 'User',
+      email: '',
+      role: 'Staff',
+      roleTier: 'staff',
+      designation: 'Staff',
+      department: 'Commercial Operations',
+      image: null,
+      avatar: null,
+      isImage: false
     };
-  } catch {
-    return canonicalSuperAdmin;
   }
+  const effectiveImage = user.image || user.avatar || null;
+  return {
+    ...user,
+    name: user.name || 'User',
+    email: user.email || '',
+    role: user.role || user.designation || 'Staff',
+    roleTier: user.roleTier || 'staff',
+    designation: user.designation || user.role || 'Staff',
+    department: user.department || 'Commercial Operations',
+    image: effectiveImage,
+    avatar: effectiveImage,
+    isImage: Boolean(effectiveImage)
+  };
 }
 
 export default function Header({
@@ -93,17 +79,9 @@ export default function Header({
         setCurrentUser(updated);
         try {
           localStorage.setItem('alzaydan_current_user', JSON.stringify(updated));
-          const emps = JSON.parse(localStorage.getItem('alzaydan_custom_employees') || '[]');
-          const updatedEmps = emps.map(emp => {
-            if (
-              (emp.email && emp.email.toLowerCase() === (updated.email || '').toLowerCase()) ||
-              emp.id === updated.id
-            ) {
-              return { ...emp, image: dataUrl, avatar: dataUrl, isImage: true };
-            }
-            return emp;
-          });
-          localStorage.setItem('alzaydan_custom_employees', JSON.stringify(updatedEmps));
+          if (updated.email || updated.id) {
+            saveUserToApi(updated).catch(() => {});
+          }
         } catch (err) {
           console.error('Failed to save profile photo', err);
         }
@@ -291,7 +269,7 @@ export default function Header({
                     {currentUser?.name || 'Super Admin (CEO)'}
                   </div>
                   <div className="text-[11px] text-slate-500 truncate">
-                    {currentUser?.email || 'al@gmail.com'}
+                    {currentUser?.email || ''}
                   </div>
                   <div className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full w-fit">
                     <Shield className="w-3 h-3 text-blue-600" />

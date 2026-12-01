@@ -33,6 +33,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers, getLoggedInUser, filterLeadsByRole, isSalesExecutive } from '../../../utils/userDirectory';
+import {
+  fetchLeadsFromApi,
+  saveLeadToApi,
+  deleteLeadFromApi,
+  fetchCustomersFromApi,
+  saveCustomerToApi,
+  saveOpportunityToApi
+} from '../../../api/crmApi';
 
 const UAE_LOCATIONS = [
   'Dubai, UAE',
@@ -331,98 +339,55 @@ export default function LeadManager({
     source: 'Direct Inbound'
   });
 
-  // Live leads records (Safely initialized from props or storage, preserving existing user data)
-  // Live leads records (Safely initialized from storage or props)
+  // Live leads records (Database-First from Cloudflare D1, Zero Mock Data)
   const [leadList, setLeadList] = useState(() => {
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_leads');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {}
     const fromProps = (Array.isArray(leads) && leads.length > 0) ? leads : ((Array.isArray(_leads) && _leads.length > 0) ? _leads : null);
-    if (fromProps) return fromProps;
-    return [];
+    return fromProps || [];
   });
+  const [apiCustomers, setApiCustomers] = useState([]);
 
-  // Sync back to parent leads state and localStorage when leadList changes (persisting empty list on delete)
   useEffect(() => {
-    if (Array.isArray(leadList)) {
-      try {
-        localStorage.setItem('alzaydan_crm_leads', JSON.stringify(leadList));
-      } catch {}
-    }
     if (typeof setLeads === 'function') {
       setLeads(leadList);
     }
   }, [leadList, setLeads]);
 
-  // Synchronize when lead updates occur elsewhere
+  // Load live leads & customers from Cloudflare D1 on mount
   useEffect(() => {
-    const handleSync = () => {
-      try {
-        const saved = localStorage.getItem('alzaydan_crm_leads');
-        if (saved !== null) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed)) setLeadList(parsed);
-        }
-      } catch {}
-    };
-    window.addEventListener('alzaydan_lead_updated', handleSync);
-    return () => window.removeEventListener('alzaydan_lead_updated', handleSync);
-  }, []);
-
-  // Available customers from props and localStorage (always synchronized)
-  const availableCustomers = useMemo(() => {
-    let list = Array.isArray(customers) ? [...customers] : [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((pc) => {
-            if (pc && (pc.name || pc.company) && !list.some((c) => (c.name || c.company || '').toLowerCase() === (pc.name || pc.company || '').toLowerCase())) {
-              list.push(pc);
-            }
-          });
-        }
-      }
-    } catch {}
-    return list;
-  }, [customers]);
-
-  // Automatically clean legacy placeholder strings in stored leads without resurrecting deleted customers
-  useEffect(() => {
-    try {
-      const savedLeads = localStorage.getItem('alzaydan_crm_leads');
-      if (savedLeads) {
-        const parsed = JSON.parse(savedLeads);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          let leadsUpdated = false;
-          const cleanedLeads = parsed.map((l) => {
-            let comp = l.company;
-            let cust = l.customerName;
-            if (comp === 'New Enterprise Client') {
-              comp = l.contactName || l.name || '';
-              leadsUpdated = true;
-            }
-            if (cust === 'New Enterprise Client') {
-              cust = l.contactName || l.name || '';
-              leadsUpdated = true;
-            }
-            if (!cust && comp) { cust = comp; leadsUpdated = true; }
-            if (!comp && cust) { comp = cust; leadsUpdated = true; }
-            return { ...l, company: comp, customerName: cust };
-          });
-          if (leadsUpdated) {
-            localStorage.setItem('alzaydan_crm_leads', JSON.stringify(cleanedLeads));
-            setLeadList(cleanedLeads);
+    const syncAll = () => {
+      fetchLeadsFromApi()
+        .then((apiLeads) => {
+          if (Array.isArray(apiLeads)) {
+            setLeadList(apiLeads);
           }
-        }
-      }
-    } catch {}
+        })
+        .catch(() => {});
+      fetchCustomersFromApi()
+        .then((apiCusts) => {
+          if (Array.isArray(apiCusts)) {
+            setApiCustomers(apiCusts);
+          }
+        })
+        .catch(() => {});
+    };
+    syncAll();
+    window.addEventListener('alzaydan_lead_updated', syncAll);
+    window.addEventListener('alzaydan_customer_updated', syncAll);
+    return () => {
+      window.removeEventListener('alzaydan_lead_updated', syncAll);
+      window.removeEventListener('alzaydan_customer_updated', syncAll);
+    };
   }, []);
+
+  // Available customers from props and Cloudflare D1
+  const availableCustomers = useMemo(() => {
+    const map = new Map();
+    [...(Array.isArray(customers) ? customers : []), ...apiCustomers].forEach((pc) => {
+      const name = (pc?.name || pc?.company || '').trim();
+      if (name) map.set(name.toLowerCase(), pc);
+    });
+    return Array.from(map.values());
+  }, [customers, apiCustomers]);
 
   // Role-Based Accessible Leads (Filtered by Enterprise Hierarchy)
   const accessibleLeads = useMemo(() => {
@@ -483,17 +448,16 @@ export default function LeadManager({
 
   // Delete single lead
   const handleDeleteLead = (id, name) => {
+    deleteLeadFromApi(id)
+      .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
+      .catch(() => toast.error('Failed to delete lead from database'));
     setLeadList((prev) => {
       const updated = prev.filter(
         (l) => String(l.id) !== String(id) && l.leadCode !== id && (name ? l.name !== name : true)
       );
-      try {
-        localStorage.setItem('alzaydan_crm_leads', JSON.stringify(updated));
-        if (typeof setLeads === 'function') {
-          setLeads(updated);
-        }
-        window.dispatchEvent(new Event('alzaydan_lead_updated'));
-      } catch {}
+      if (typeof setLeads === 'function') {
+        setLeads(updated);
+      }
       return updated;
     });
     setSelectedLeadIds((prev) => prev.filter((i) => String(i) !== String(id)));
@@ -509,11 +473,14 @@ export default function LeadManager({
       return;
     }
     setLeadList((prev) =>
-      prev.map((l) =>
-        selectedLeadIds.includes(l.id)
-          ? { ...l, assignedTo: bulkAssignTarget, owner: bulkAssignTarget }
-          : l
-      )
+      prev.map((l) => {
+        if (selectedLeadIds.includes(l.id)) {
+          const updated = { ...l, assignedTo: bulkAssignTarget, owner: bulkAssignTarget };
+          saveLeadToApi(updated).catch(() => {});
+          return updated;
+        }
+        return l;
+      })
     );
     toast.success(`${selectedLeadIds.length} lead(s) successfully assigned to ${bulkAssignTarget}`);
     setIsAssignModalOpen(false);
@@ -528,7 +495,7 @@ export default function LeadManager({
       return;
     }
 
-    const nextId = Date.now();
+    const nextId = `lead-${Date.now()}`;
     const newLead = {
       id: nextId,
       codeNum: String(100016 + leadList.length),
@@ -540,12 +507,12 @@ export default function LeadManager({
       name: formData.name.trim().toUpperCase(),
       company: formData.company.trim(),
       location: formData.location.trim() || 'Dubai, UAE',
-      phone: formData.phone.trim() || '+971 500000000',
+      phone: formData.phone.trim() || '',
       email: formData.email.trim(),
       spec: formData.spec,
       opportunity: formData.opportunity,
       campaign: 'Direct Inbound',
-      createdBy: 'Super Admin',
+      createdBy: getLoggedInUser()?.name || 'Super Admin',
       creatorAvatarBg: 'bg-[#011635] text-white',
       owner: formData.owner,
       ownerAvatarBg: 'bg-[#0055D4] text-white',
@@ -558,11 +525,23 @@ export default function LeadManager({
     };
 
     if (editingLeadId !== null) {
-      setLeadList((prev) => prev.map((lead) => lead.id === editingLeadId ? { ...lead, ...newLead, id: editingLeadId } : lead));
+      setLeadList((prev) =>
+        prev.map((lead) => {
+          if (lead.id === editingLeadId) {
+            const updated = { ...lead, ...newLead, id: editingLeadId };
+            saveLeadToApi(updated).catch(() => toast.error('Failed to update lead in database'));
+            return updated;
+          }
+          return lead;
+        })
+      );
       toast.success('Lead ' + newLead.name + ' updated successfully');
       setEditingLeadId(null);
     } else {
       setLeadList((prev) => [newLead, ...prev]);
+      saveLeadToApi(newLead)
+        .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
+        .catch(() => toast.error('Failed to save lead to database'));
       toast.success('Commercial Lead ' + newLead.name + ' created successfully!');
     }
     setIsCreateModalOpen(false);
@@ -673,17 +652,21 @@ export default function LeadManager({
         } else {
           updatedCustList = [custRecord, ...storedCust];
         }
-        localStorage.setItem('alzaydan_crm_customers', JSON.stringify(updatedCustList));
         if (typeof setCustomers === 'function') {
           setCustomers(updatedCustList);
         }
-        window.dispatchEvent(new Event('alzaydan_customer_updated'));
+        saveCustomerToApi(newCustObj)
+          .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
+          .catch(() => {});
       } catch (err) {
         console.error('Failed to auto-register customer from lead:', err);
       }
     }
 
     setLeadList((prev) => [createdLead, ...prev]);
+    saveLeadToApi(createdLead)
+      .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
+      .catch(() => toast.error('Failed to save lead to database'));
     toast.success(`Lead ${createdLead.leadCode} (${createdLead.name}) and Customer "${finalCustName}" created successfully!`);
     setViewMode('list');
 
@@ -795,6 +778,9 @@ export default function LeadManager({
 
     setLeadList((prev) => prev.map((l) => (l.id === activeLead.id ? updatedLead : l)));
     setActiveLead(updatedLead);
+    saveLeadToApi(updatedLead)
+      .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
+      .catch(() => toast.error('Failed to update lead in database'));
     toast.success(`Lead ${updatedLead.leadCode} updated successfully!`);
     setViewMode('list');
   };
@@ -944,23 +930,24 @@ export default function LeadManager({
         status: 'Open'
       };
 
-      try {
-        const storedOpp = JSON.parse(localStorage.getItem('alzaydan_crm_opportunities') || '[]');
-        const updatedOpp = [newOpp, ...storedOpp.filter(o => o.opportunityNumber !== newOpp.opportunityNumber && o.code !== newOpp.code)];
-        localStorage.setItem('alzaydan_crm_opportunities', JSON.stringify(updatedOpp));
-        if (typeof setOpportunities === 'function') {
-          setOpportunities(updatedOpp);
-        }
-      } catch {}
+      saveOpportunityToApi(newOpp)
+        .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+        .catch(() => {});
+      if (typeof setOpportunities === 'function') {
+        setOpportunities((prev) => [newOpp, ...(Array.isArray(prev) ? prev : [])]);
+      }
     }
 
     // 3. Mark Lead as Converted
     setLeadList((prev) =>
-      prev.map((l) =>
-        l.id === activeLead.id
-          ? { ...l, status: 'Converted', isConverted: true }
-          : l
-      )
+      prev.map((l) => {
+        if (l.id === activeLead.id) {
+          const converted = { ...l, status: 'Converted', isConverted: true };
+          saveLeadToApi(converted).catch(() => {});
+          return converted;
+        }
+        return l;
+      })
     );
 
     toast.success(`Lead ${activeLead.leadCode} converted successfully to Customer & Opportunity!`);
@@ -973,11 +960,14 @@ export default function LeadManager({
     if (!singleAssignLead) return;
     const targetName = singleAssignTarget.replace(' (EMPLOYEE)', '');
     setLeadList((prev) =>
-      prev.map((l) =>
-        l.id === singleAssignLead.id
-          ? { ...l, assignedTo: targetName, owner: targetName }
-          : l
-      )
+      prev.map((l) => {
+        if (l.id === singleAssignLead.id) {
+          const updated = { ...l, assignedTo: targetName, owner: targetName };
+          saveLeadToApi(updated).catch(() => {});
+          return updated;
+        }
+        return l;
+      })
     );
     if (activeLead && activeLead.id === singleAssignLead.id) {
       setActiveLead((prev) => ({
@@ -994,16 +984,19 @@ export default function LeadManager({
   const handleQuickStatusChange = (leadId, newStatus) => {
     const todayStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
     setLeadList((prev) =>
-      prev.map((l) =>
-        l.id === leadId
-          ? {
-              ...l,
-              status: newStatus,
-              lastActivityDate: todayStr,
-              lastActivityDays: 'Today'
-            }
-          : l
-      )
+      prev.map((l) => {
+        if (l.id === leadId) {
+          const updated = {
+            ...l,
+            status: newStatus,
+            lastActivityDate: todayStr,
+            lastActivityDays: 'Today'
+          };
+          saveLeadToApi(updated).catch(() => {});
+          return updated;
+        }
+        return l;
+      })
     );
     if (activeLead && activeLead.id === leadId) {
       setActiveLead((prev) => ({
@@ -1021,16 +1014,19 @@ export default function LeadManager({
   const handleQuickRatingChange = (leadId, newRating) => {
     const todayStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
     setLeadList((prev) =>
-      prev.map((l) =>
-        l.id === leadId
-          ? {
-              ...l,
-              rating: newRating,
-              lastActivityDate: todayStr,
-              lastActivityDays: 'Today'
-            }
-          : l
-      )
+      prev.map((l) => {
+        if (l.id === leadId) {
+          const updated = {
+            ...l,
+            rating: newRating,
+            lastActivityDate: todayStr,
+            lastActivityDays: 'Today'
+          };
+          saveLeadToApi(updated).catch(() => {});
+          return updated;
+        }
+        return l;
+      })
     );
     if (activeLead && activeLead.id === leadId) {
       setActiveLead((prev) => ({

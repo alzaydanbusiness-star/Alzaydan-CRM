@@ -29,13 +29,12 @@ import {
   Receipt
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { createFirebaseUser, syncFirestoreUsers } from '../../../services/firebaseAuth';
 import { fetchUsersFromApi, saveUserToApi } from '../../../api/crmApi';
 import {
   getStoredUsers,
   saveStoredUsers,
   addStoredUser,
-  unDeleteUser,
+  syncUsersFromD1,
   canManageUsers,
   isSalesExecutive,
   deleteStoredUser
@@ -691,63 +690,12 @@ export default function UsersDirectoryView() {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  // Pull cloud users from Firestore into local directory on mount
+  // Pull live users from Cloudflare D1 on mount (Database-First, Zero Mock Data)
   useEffect(() => {
-    syncFirestoreUsers().then((cloudUsers) => {
-      if (cloudUsers && cloudUsers.length > 0) {
-        setUsers((prev) => {
-          const merged = [...prev];
-          let hasNew = false;
-          cloudUsers.forEach((cu) => {
-            const cuEmail = (cu.email || '').toLowerCase().trim();
-            const exists = merged.some(
-              (m) => (m.email && m.email.toLowerCase().trim() === cuEmail) || m.id === cu.id
-            );
-            if (!exists) {
-              merged.push(cu);
-              hasNew = true;
-            }
-          });
-          if (hasNew) {
-            saveStoredUsers(merged);
-          }
-          return merged;
-        });
-      }
-    }).catch(() => {});
-
-    // Sync from Cloudflare D1 on mount
-    fetchUsersFromApi()
+    syncUsersFromD1()
       .then((apiUsers) => {
-        if (Array.isArray(apiUsers) && apiUsers.length > 0) {
-          setUsers((prev) => {
-            const merged = [...prev];
-            let hasNew = false;
-            apiUsers.forEach((au) => {
-              const auEmail = (au.email || '').toLowerCase().trim();
-              const exists = merged.some(
-                (m) => (m.email && m.email.toLowerCase().trim() === auEmail) || m.id === au.id
-              );
-              if (!exists) {
-                merged.push({
-                  id: au.id,
-                  name: au.name,
-                  email: au.email,
-                  role: au.role,
-                  designation: au.designation || 'Sales Executive',
-                  phone: au.mobile || '+971 50 000 0000',
-                  status: au.status || 'Active',
-                  avatarBg: 'bg-[#011635] text-white',
-                  avatarText: (au.name || 'U')[0].toUpperCase()
-                });
-                hasNew = true;
-              }
-            });
-            if (hasNew) {
-              saveStoredUsers(merged);
-            }
-            return merged;
-          });
+        if (Array.isArray(apiUsers)) {
+          setUsers(apiUsers);
         }
       })
       .catch(() => {});
@@ -878,11 +826,14 @@ export default function UsersDirectoryView() {
     'Purchase Manager'
   ];
 
-  // Refresh handler
+  // Refresh handler - fetches live users directly from Cloudflare D1
   const handleRefresh = () => {
-    const refreshed = getStoredUsers();
-    setUsers(refreshed);
-    toast.success('Users Directory synchronized with latest server records');
+    syncUsersFromD1()
+      .then((refreshed) => {
+        setUsers(refreshed);
+        toast.success('Users Directory synchronized with Cloudflare D1');
+      })
+      .catch(() => toast.error('Failed to refresh Users Directory from database'));
   };
 
   // Active logged-in user session for RBAC Hierarchy Clearance
@@ -902,8 +853,8 @@ export default function UsersDirectoryView() {
   // Determine viewer hierarchy level
   const isViewerSuperAdmin =
     !currentUser ||
-    viewerEmail === 'al@gmail.com' ||
     viewerTier === 'super-admin' ||
+    viewerTier === 'super_admin' ||
     viewerRole.includes('super admin') ||
     viewerRole.includes('ceo');
 
@@ -929,7 +880,7 @@ export default function UsersDirectoryView() {
 
       const isTargetSuperAdmin =
         targetTier === 'super-admin' ||
-        (u.email && u.email.toLowerCase() === 'al@gmail.com') ||
+        targetTier === 'super_admin' ||
         targetRole.includes('super admin') ||
         targetRole.includes('ceo');
 
@@ -1068,24 +1019,11 @@ export default function UsersDirectoryView() {
       joinDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-')
     };
 
-    // 1. Add user safely to storage (un-deletes, prepends, saves to localStorage, and updates current user)
+    // 1. Add user safely to Cloudflare D1 & state cache
     const updatedUsers = addStoredUser(created);
     setUsers(updatedUsers);
 
-    // 2. Automatically register and sync user with Firebase cloud authentication
-    createFirebaseUser({
-      email: created.email,
-      password: created.password,
-      userData: created
-    }).then((res) => {
-      if (res.success) {
-        toast.success(`User "${created.name}" synchronized with Firebase cloud authentication!`);
-      }
-    }).catch((err) => {
-      console.warn('Firebase user creation notice:', err);
-    });
-
-    toast.success(`User "${created.name}" created successfully!`);
+    toast.success(`User "${created.name}" created and saved to database!`);
     setViewMode('list');
 
     setNewUserForm({
@@ -1350,6 +1288,15 @@ export default function UsersDirectoryView() {
       setUsers(updated);
       saveStoredUsers(updated);
 
+      const editedRecord = updated.find(
+        (u) =>
+          String(u.id) === String(editUserForm.id) ||
+          (u.email && u.email.toLowerCase().trim() === editUserForm.email.toLowerCase().trim())
+      );
+      if (editedRecord) {
+        saveUserToApi(editedRecord).catch((err) => console.error('Failed to update user in D1:', err));
+      }
+
       toast.success(`User "${editUserForm.name}" updated successfully!`);
       if (selectedUserDetail) {
         setSelectedUserDetail((prev) => ({
@@ -1387,9 +1334,9 @@ export default function UsersDirectoryView() {
     const target = users.find((u) => u.id === id);
     if (
       target &&
-      ((target.email && target.email.toLowerCase() === 'al@gmail.com') ||
+      (target.id === 'usr-super-admin' ||
         target.roleTier === 'super-admin' ||
-        (target.role && target.role.toLowerCase().includes('super admin')))
+        (target.email && currentUser?.email && target.email.toLowerCase() === currentUser.email.toLowerCase()))
     ) {
       toast.error('Super Admin root account is system-protected and cannot be deleted.');
       setActiveActionId(null);
@@ -1407,16 +1354,21 @@ export default function UsersDirectoryView() {
   };
 
   const handleToggleStatus = (id) => {
+    let toggledUser = null;
     const updated = users.map((u) => {
       if (u.id === id) {
         const nextStatus = u.status === 'Active' ? 'Inactive' : 'Active';
+        toggledUser = { ...u, status: nextStatus };
         toast.success(`User status changed to ${nextStatus}`);
-        return { ...u, status: nextStatus };
+        return toggledUser;
       }
       return u;
     });
     setUsers(updated);
     saveStoredUsers(updated);
+    if (toggledUser) {
+      saveUserToApi(toggledUser).catch(() => {});
+    }
     setActiveActionId(null);
   };
 
@@ -1726,7 +1678,7 @@ export default function UsersDirectoryView() {
 
                               <div className="my-1 border-t border-slate-100" />
 
-                              {(user.email && user.email.toLowerCase() === 'al@gmail.com') ||
+                              {user.id === 'usr-super-admin' ||
                               user.roleTier === 'super-admin' ||
                               (user.role && user.role.toLowerCase().includes('super admin')) ? (
                                 <div className="px-3.5 py-1.5 text-[11px] text-slate-400 italic">

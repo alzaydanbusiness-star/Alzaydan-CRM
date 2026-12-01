@@ -29,7 +29,16 @@ import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
 import { normalizeOpportunity } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
-import { fetchOpportunitiesFromApi, saveOpportunityToApi, deleteOpportunityFromApi } from '../../../api/crmApi';
+import {
+  fetchOpportunitiesFromApi,
+  saveOpportunityToApi,
+  deleteOpportunityFromApi,
+  saveQuotationToApi,
+  fetchCustomersFromApi,
+  saveCustomerToApi,
+  fetchLeadsFromApi,
+  saveLeadToApi
+} from '../../../api/crmApi';
 
 export default function OpportunityView({
   employees = [],
@@ -289,24 +298,24 @@ export default function OpportunityView({
     };
   }, []);
 
-  // Unified dynamic customers combining props and localStorage
+  const [apiCustomers, setApiCustomers] = useState([]);
+  const [apiLeads, setApiLeads] = useState([]);
+
+  useEffect(() => {
+    fetchCustomersFromApi().then((d) => Array.isArray(d) && setApiCustomers(d)).catch(() => {});
+    fetchLeadsFromApi().then((d) => Array.isArray(d) && setApiLeads(d)).catch(() => {});
+  }, [syncTick]);
+
+  // Unified dynamic customers combining props and Cloudflare D1
   const allCustomers = useMemo(() => {
     const list = Array.isArray(customers) ? [...customers] : [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((c) => {
-            if (c.name && !list.some((item) => (item.name || '').toLowerCase() === c.name.toLowerCase())) {
-              list.push(c);
-            }
-          });
-        }
+    apiCustomers.forEach((c) => {
+      if (c.name && !list.some((item) => (item.name || '').toLowerCase() === c.name.toLowerCase())) {
+        list.push(c);
       }
-    } catch { }
+    });
     return list;
-  }, [customers, syncTick]);
+  }, [customers, apiCustomers]);
 
   // Quick Add Modal State for all "+ New" buttons
   const [quickAddModal, setQuickAddModal] = useState({
@@ -391,11 +400,10 @@ export default function OpportunityView({
         type: 'Customer',
         createdAt: todayStr
       };
-      try {
-        const saved = JSON.parse(localStorage.getItem('alzaydan_crm_customers') || '[]');
-        localStorage.setItem('alzaydan_crm_customers', JSON.stringify([newCustomer, ...saved]));
-        window.dispatchEvent(new Event('alzaydan_customer_updated'));
-      } catch { }
+      saveCustomerToApi(newCustomer)
+        .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
+        .catch(() => {});
+      setApiCustomers((prev) => [newCustomer, ...prev]);
       setAddOppForm((prev) => ({
         ...prev,
         customerName: cleanName,
@@ -406,7 +414,7 @@ export default function OpportunityView({
     } else if (quickAddModal.type === 'lead') {
       const leadNum = `LD#${Math.floor(1000 + Math.random() * 9000)}`;
       const newLead = {
-        id: Date.now(),
+        id: `lead-${Date.now()}`,
         leadCode: leadNum,
         codeNum: leadNum,
         name: cleanName,
@@ -417,11 +425,10 @@ export default function OpportunityView({
         assignedTo: addOppForm.opportunityOwner || 'Super Admin',
         createdAt: new Date().toLocaleDateString('en-GB')
       };
-      try {
-        const saved = JSON.parse(localStorage.getItem('alzaydan_crm_leads') || '[]');
-        localStorage.setItem('alzaydan_crm_leads', JSON.stringify([newLead, ...saved]));
-        window.dispatchEvent(new Event('alzaydan_lead_updated'));
-      } catch { }
+      saveLeadToApi(newLead)
+        .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
+        .catch(() => {});
+      setApiLeads((prev) => [newLead, ...prev]);
       setAddOppForm((prev) => ({
         ...prev,
         leadNumber: leadNum
@@ -636,54 +643,24 @@ export default function OpportunityView({
 
   // Live Opportunities Data (Safely initialized from props or storage, preserving existing user data and deletions)
   const [opportunities, setOpportunities] = useState(() => {
-    let raw = null;
-    const deleted = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_opp_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_opportunities');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) raw = parsed;
-      }
-    } catch { }
-
-    if (raw === null && Array.isArray(propOpportunities) && propOpportunities.length > 0) {
-      raw = propOpportunities;
-    }
-
-    if (raw !== null) {
-      return raw.filter((o) => !deleted.includes(o.id) && !deleted.includes(o.code)).map(normalizeOpportunity).filter(Boolean);
+    if (Array.isArray(propOpportunities) && propOpportunities.length > 0) {
+      return propOpportunities.map(normalizeOpportunity).filter(Boolean);
     }
     return [];
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem('alzaydan_crm_opportunities', JSON.stringify(opportunities));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch { }
     if (typeof propSetOpportunities === 'function') {
       propSetOpportunities(opportunities);
     }
   }, [opportunities, propSetOpportunities]);
 
-  // Sync from Cloudflare D1 Database on mount
+  // Sync from Cloudflare D1 Database on mount (Single Source of Truth)
   useEffect(() => {
     fetchOpportunitiesFromApi()
       .then((apiOpps) => {
-        if (Array.isArray(apiOpps) && apiOpps.length > 0) {
-          const normalized = apiOpps.map(normalizeOpportunity).filter(Boolean);
-          setOpportunities((prev) => {
-            const map = new Map();
-            prev.forEach((o) => map.set(o.id || o.code, o));
-            normalized.forEach((o) => map.set(o.id || o.code, o));
-            return Array.from(map.values());
-          });
+        if (Array.isArray(apiOpps)) {
+          setOpportunities(apiOpps.map(normalizeOpportunity).filter(Boolean));
         }
       })
       .catch(() => {});
@@ -744,35 +721,25 @@ export default function OpportunityView({
     toast.success(`Opportunity stage updated to "${matched.label}" (${matched.probability}%)`);
   };
 
-  // Available leads from props and localStorage (safe, non-destructive, sanitized)
+  // Available leads from props and Cloudflare D1
   const availableLeads = useMemo(() => {
     let list = Array.isArray(leads) ? [...leads] : [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_leads');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((pl) => {
-            if (!list.some((l) => (l.leadCode && l.leadCode === pl.leadCode) || (l.id && l.id === pl.id))) {
-              list.push(pl);
-            }
-          });
-        }
+    apiLeads.forEach((pl) => {
+      if (!list.some((l) => (l.leadCode && l.leadCode === pl.leadCode) || (l.id && l.id === pl.id))) {
+        list.push(pl);
       }
-    } catch { }
+    });
     return list.map((l) => {
       let comp = (l.company || l.customerName || '').trim();
       let cust = (l.customerName || l.company || '').trim();
       let cont = (l.contactName || '').trim();
-      if (comp === 'New Enterprise Client') comp = '';
-      if (cust === 'New Enterprise Client') cust = '';
       if (!cust && comp) cust = comp;
       if (!comp && cust) comp = cust;
       if (!cust && cont) cust = cont;
       if (!comp && cont) comp = cont;
       return { ...l, company: comp, customerName: cust, contactName: cont };
     });
-  }, [leads, syncTick]);
+  }, [leads, apiLeads]);
 
   const handleLeadSelect = (selectedCode) => {
     if (!selectedCode || selectedCode === 'Direct Opportunity (No Lead)') {
@@ -1386,21 +1353,23 @@ export default function OpportunityView({
       products: quotationOppTarget?.products || []
     };
 
-    try {
-      const saved = JSON.parse(localStorage.getItem('alzaydan_crm_quotations') || '[]');
-      const filtered = Array.isArray(saved)
-        ? saved.filter((q) => q.quotationNo !== newQuotation.quotationNo && q.id !== newQuotation.id)
-        : [];
-      localStorage.setItem('alzaydan_crm_quotations', JSON.stringify([newQuotation, ...filtered]));
-    } catch { }
+    saveQuotationToApi(newQuotation)
+      .then(() => {
+        window.dispatchEvent(new Event('alzaydan_quotation_updated'));
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+      })
+      .catch(() => toast.error('Failed to save quotation to database'));
 
     if (addQuotationForm.updateOpportunityAmount && quotationOppTarget) {
       setOpportunities((prev) =>
-        prev.map((o) =>
-          o.id === quotationOppTarget.id
-            ? { ...o, amount: newQuotation.total, quotationNo: addQuotationForm.quotationNumber }
-            : o
-        )
+        prev.map((o) => {
+          if (o.id === quotationOppTarget.id) {
+            const updatedOpp = { ...o, amount: newQuotation.total, quotationNo: addQuotationForm.quotationNumber };
+            saveOpportunityToApi(updatedOpp).catch(() => {});
+            return updatedOpp;
+          }
+          return o;
+        })
       );
     }
 

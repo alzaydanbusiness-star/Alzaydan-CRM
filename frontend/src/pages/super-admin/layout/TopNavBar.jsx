@@ -22,37 +22,24 @@ import {
   BadgeDollarSign
 } from 'lucide-react';
 import { AlZaydanCrest } from '../../../components/AlZaydanLogo';
+import { getLoggedInUser } from '../../../utils/userDirectory';
 
 function getActiveUserProfile() {
-  try {
-    const stored = localStorage.getItem('alzaydan_current_user');
-    const user = stored ? JSON.parse(stored) : null;
-    const emps = JSON.parse(localStorage.getItem('alzaydan_custom_employees') || '[]');
-    const targetEmail = (user?.email || 'al@gmail.com').toLowerCase();
-    const matched = emps.find(
-      (e) =>
-        (e.email && e.email.toLowerCase() === targetEmail) ||
-        (e.email && e.email.toLowerCase() === 'al@gmail.com') ||
-        e.roleTier === 'super-admin'
-    );
-
-    if (matched) {
-      return {
-        ...user,
-        name: matched.name || user?.name || 'Super Admin',
-        email: matched.email || user?.email || 'al@gmail.com',
-        image: matched.image || matched.avatar || user?.image || user?.avatar || null,
-        avatar: matched.avatar || matched.image || user?.avatar || user?.image || null,
-        isImage: Boolean(matched.image || matched.avatar || user?.image || user?.avatar),
-        role: matched.role || user?.role || 'Super Admin',
-        designation: matched.designation || user?.designation || 'Chief Executive Officer (CEO)',
-        department: matched.department || user?.department || 'Executive Management'
-      };
-    }
-    return user || { name: 'Super Admin', email: 'al@gmail.com', role: 'Super Admin' };
-  } catch {
-    return { name: 'Super Admin', email: 'al@gmail.com', role: 'Super Admin' };
+  const user = getLoggedInUser();
+  if (user) {
+    return {
+      ...user,
+      name: user.name || 'User',
+      email: user.email || '',
+      image: user.image || user.avatar || null,
+      avatar: user.avatar || user.image || null,
+      isImage: Boolean(user.image || user.avatar),
+      role: user.role || 'Staff',
+      designation: user.designation || user.role || 'Staff',
+      department: user.department || 'Commercial Operations'
+    };
   }
+  return { name: 'User', email: '', role: 'Staff' };
 }
 
 export default function TopNavBar({

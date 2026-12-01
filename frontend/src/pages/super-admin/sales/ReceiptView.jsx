@@ -31,7 +31,16 @@ import {
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
 import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
-import { fetchReceiptsFromApi, saveReceiptToApi, deleteReceiptFromApi } from '../../../api/crmApi';
+import {
+  fetchReceiptsFromApi,
+  saveReceiptToApi,
+  deleteReceiptFromApi,
+  fetchInvoicesFromApi,
+  fetchOrdersFromApi,
+  fetchQuotationsFromApi,
+  fetchOpportunitiesFromApi,
+  fetchCustomersFromApi
+} from '../../../api/crmApi';
 
 export default function ReceiptView({
   employees = [],
@@ -109,97 +118,25 @@ export default function ReceiptView({
     return names.length > 0 ? names : ['MUHAMMED RISWAN', 'Super Admin'];
   }, [availableUsers]);
 
-  // Available Invoices from localStorage (and default CTINV#15259 if not deleted)
-  const availableInvoices = useMemo(() => {
-    let list = [];
-    const deletedInvs = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_inv_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_invoices');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          list = parsed.filter((i) => !deletedInvs.includes(i.id) && !deletedInvs.includes(i.invoiceNo));
-        }
-      }
-    } catch {}
+  const [apiInvoices, setApiInvoices] = useState([]);
+  const [apiOrders, setApiOrders] = useState([]);
+  const [apiQuotations, setApiQuotations] = useState([]);
+  const [apiOpportunities, setApiOpportunities] = useState([]);
+  const [apiCustomers, setApiCustomers] = useState([]);
 
-    const map = new Map();
-    if (!deletedInvs.includes('CTINV#15259') && !deletedInvs.includes(1)) {
-      map.set('CTINV#15259', {
-        invoiceNo: 'CTINV#15259',
-        customer: 'Shaheer',
-        amount: 'AED 2,100.00',
-        rawAmount: 2000.0,
-        totalAmount: 2100.0,
-        opportunityOrder: 'CTSO#3954',
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sk1786',
-            brand: 'lk',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          }
-        ]
-      });
-    }
-
-    list.forEach((inv) => {
-      const key = inv.invoiceNo || String(inv.id);
-      if (key) map.set(key, inv);
-    });
-
-    return Array.from(map.values());
+  useEffect(() => {
+    fetchInvoicesFromApi().then((d) => Array.isArray(d) && setApiInvoices(d)).catch(() => {});
+    fetchOrdersFromApi().then((d) => Array.isArray(d) && setApiOrders(d)).catch(() => {});
+    fetchQuotationsFromApi().then((d) => Array.isArray(d) && setApiQuotations(d)).catch(() => {});
+    fetchOpportunitiesFromApi().then((d) => Array.isArray(d) && setApiOpportunities(d)).catch(() => {});
+    fetchCustomersFromApi().then((d) => Array.isArray(d) && setApiCustomers(d)).catch(() => {});
   }, []);
 
-  // Available Orders from localStorage
-  const availableOrders = useMemo(() => {
-    let list = [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_orders');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) list = parsed;
-      }
-    } catch {}
-    return list;
-  }, []);
+  const availableInvoices = useMemo(() => apiInvoices, [apiInvoices]);
+  const availableOrders = useMemo(() => apiOrders, [apiOrders]);
+  const availableQuotations = useMemo(() => apiQuotations, [apiQuotations]);
+  const availableOpportunities = useMemo(() => apiOpportunities, [apiOpportunities]);
 
-  // Available Quotations from localStorage
-  const availableQuotations = useMemo(() => {
-    let list = [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_quotations');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) list = parsed;
-      }
-    } catch {}
-    return list;
-  }, []);
-
-  // Available Opportunities from localStorage
-  const availableOpportunities = useMemo(() => {
-    let list = [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_opportunities');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) list = parsed;
-      }
-    } catch {}
-    return list;
-  }, []);
-
-  // Combined Customers ensuring Shaheer is available
   const availableCustomers = useMemo(() => {
     const list = [];
     const seen = new Set();
@@ -211,99 +148,27 @@ export default function ReceiptView({
       list.push({ name: clean });
     };
 
-    addCust('hai');
-    addCust('Shaheer');
     if (Array.isArray(customers)) {
       customers.forEach((c) => addCust(c.name || c.customerName));
     }
-
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) parsed.forEach((c) => addCust(c.name || c.customerName));
-      }
-    } catch {}
-
+    apiCustomers.forEach((c) => addCust(c.name || c.customerName));
     availableInvoices.forEach((inv) => addCust(inv.customer));
     availableOrders.forEach((o) => addCust(o.customer || o.customerName));
     availableQuotations.forEach((q) => addCust(q.customer || q.customerName));
     availableOpportunities.forEach((opp) => addCust(opp.customer || opp.customerName));
 
-    ['Al Futtaim Engineering', 'Emirates Steel', 'ADNOC Distribution', 'Danube Properties'].forEach(addCust);
     return list;
-  }, [customers, availableInvoices, availableOrders, availableQuotations, availableOpportunities]);
+  }, [customers, apiCustomers, availableInvoices, availableOrders, availableQuotations, availableOpportunities]);
 
-  // Live Receipts with persistence and deletion tracking
-  const [receipts, setReceipts] = useState(() => {
-    const deleted = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_receipt_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_receipts');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((r) => !deleted.includes(r.id) && !deleted.includes(r.receiptNo));
-        }
-      }
-    } catch {}
-    if (deleted.includes('CTRV#1235') || deleted.includes(1)) {
-      return [];
-    }
-    return [
-      {
-        id: 1,
-        receiptNo: 'CTRV#1235',
-        date: '16-11-2026',
-        createdBy: 'MUHAMMED RISWAN',
-        customer: 'Shaheer',
-        type: 'Cash',
-        tags: 'TAP, Commercial, Shaheer, Cleared',
-        rawAmount: 2100.0,
-        amount: 'AED 2,100.00',
-        bankName: 'Cash Counter',
-        refNo: 'CASH-REC-7539',
-        invoiceRef: 'CTINV#15259',
-        status: 'Cleared',
-        notes: 'Commercial Payment Settlement for Shaheer - TAP (CTINV#15259)',
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sk1786',
-            brand: 'lk',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          }
-        ]
-      }
-    ];
-  });
+  // Live Receipts (Database-First from Cloudflare D1, Zero Mock Data)
+  const [receipts, setReceipts] = useState([]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('alzaydan_crm_receipts', JSON.stringify(receipts));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
-  }, [receipts]);
-
-  // Sync from Cloudflare D1 on mount
+  // Sync from Cloudflare D1 on mount (Single Source of Truth)
   useEffect(() => {
     fetchReceiptsFromApi()
       .then((apiRecs) => {
-        if (Array.isArray(apiRecs) && apiRecs.length > 0) {
-          setReceipts((prev) => {
-            const map = new Map();
-            prev.forEach((r) => map.set(r.receiptNo || r.id, r));
-            apiRecs.forEach((r) => map.set(r.receiptNo || r.id, r));
-            return Array.from(map.values());
-          });
+        if (Array.isArray(apiRecs)) {
+          setReceipts(apiRecs);
         }
       })
       .catch(() => {});
@@ -479,26 +344,31 @@ export default function ReceiptView({
 
     if (editingReceiptId) {
       setReceipts((prev) =>
-        prev.map((r) =>
-          r.id === editingReceiptId
-            ? {
-                ...r,
-                receiptNo: addReceiptForm.receiptNumber.trim() || r.receiptNo,
-                date: addReceiptForm.receiptDate || r.date,
-                customer: addReceiptForm.customer,
-                type: addReceiptForm.type || 'Cash',
-                tags: addReceiptForm.receiptTags || 'Settlement',
-                rawAmount: cleanAmount,
-                amount: `AED ${cleanAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                shippingCost: cleanShipping > 0 ? String(cleanShipping.toFixed(2)) : '0.00',
-                rawShipping: cleanShipping,
-                bankName: addReceiptForm.type === 'Cash' ? 'Cash Counter' : 'Emirates NBD',
-                invoiceRef: addReceiptForm.invoiceRef || r.invoiceRef || 'CTINV#15259',
-                notes: addReceiptForm.description || '',
-                products: addReceiptForm.products && addReceiptForm.products.length > 0 ? addReceiptForm.products : r.products
-              }
-            : r
-        )
+        prev.map((r) => {
+          if (r.id === editingReceiptId) {
+            const updatedRec = {
+              ...r,
+              receiptNo: addReceiptForm.receiptNumber.trim() || r.receiptNo,
+              date: addReceiptForm.receiptDate || r.date,
+              customer: addReceiptForm.customer,
+              type: addReceiptForm.type || 'Cash',
+              tags: addReceiptForm.receiptTags || 'Settlement',
+              rawAmount: cleanAmount,
+              amount: `AED ${cleanAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              shippingCost: cleanShipping > 0 ? String(cleanShipping.toFixed(2)) : '0.00',
+              rawShipping: cleanShipping,
+              bankName: addReceiptForm.type === 'Cash' ? 'Cash Counter' : 'Emirates NBD',
+              invoiceRef: addReceiptForm.invoiceRef || r.invoiceRef || '',
+              notes: addReceiptForm.description || '',
+              products: addReceiptForm.products && addReceiptForm.products.length > 0 ? addReceiptForm.products : r.products
+            };
+            saveReceiptToApi(updatedRec)
+              .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+              .catch(() => toast.error('Failed to update receipt in database'));
+            return updatedRec;
+          }
+          return r;
+        })
       );
       toast.success(`Payment Receipt "${addReceiptForm.receiptNumber}" updated successfully!`);
       setEditingReceiptId(null);
@@ -506,12 +376,12 @@ export default function ReceiptView({
       return;
     }
 
-    const newId = receipts.length > 0 ? Math.max(...receipts.map((r) => r.id)) + 1 : 1;
+    const newId = `rec-${Date.now()}`;
     const newReceipt = {
       id: newId,
       receiptNo: addReceiptForm.receiptNumber.trim() || `CTRV#${1235 + receipts.length}`,
-      date: addReceiptForm.receiptDate || '16-11-2026',
-      createdBy: 'shemin',
+      date: addReceiptForm.receiptDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      createdBy: availableUsers[0]?.name || 'Super Admin',
       customer: addReceiptForm.customer,
       type: addReceiptForm.type || 'Cash',
       tags: addReceiptForm.receiptTags || 'Settlement',
@@ -521,7 +391,7 @@ export default function ReceiptView({
       rawShipping: cleanShipping,
       bankName: addReceiptForm.type === 'Cash' ? 'Cash Counter' : 'Emirates NBD',
       refNo: addReceiptForm.type === 'Cash' ? 'CASH-REC' : `TXN-${Math.floor(100000 + Math.random() * 900000)}`,
-      invoiceRef: addReceiptForm.invoiceRef || 'CTINV#15259',
+      invoiceRef: addReceiptForm.invoiceRef || '',
       status: 'Cleared',
       notes: addReceiptForm.description || '',
       products: addReceiptForm.products || []
@@ -529,15 +399,10 @@ export default function ReceiptView({
 
     const updatedList = [newReceipt, ...receipts];
     setReceipts(updatedList);
-    try {
-      localStorage.setItem('alzaydan_crm_receipts', JSON.stringify(updatedList));
-      const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_receipt_ids') || '[]');
-      const cleanDeleted = deleted.filter((d) => d !== newReceipt.id && d !== newReceipt.receiptNo);
-      localStorage.setItem('alzaydan_deleted_receipt_ids', JSON.stringify(cleanDeleted));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
     toast.success(`Payment Receipt "${newReceipt.receiptNo}" issued successfully!`);
-    saveReceiptToApi(newReceipt).catch(() => {});
+    saveReceiptToApi(newReceipt)
+      .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+      .catch(() => toast.error('Failed to save receipt to database'));
     setViewMode('list');
 
     // Bump sequence for next time
@@ -569,33 +434,17 @@ export default function ReceiptView({
       receivedAmount: rec.rawAmount ? String(rec.rawAmount) : String(rec.amount || '').replace(/[^0-9.]/g, ''),
       shippingCost: rec.shippingCost || (rec.rawShipping ? String(rec.rawShipping) : ''),
       type: rec.type || 'Cash',
-      products: rec.products || (rec.customer?.toLowerCase().trim() === 'shaheer' ? [
-        {
-          id: 1,
-          itemName: 'tap',
-          itemCode: 'sk1786',
-          brand: 'lk',
-          quantity: 1,
-          price: 2000,
-          total: 2000
-        }
-      ] : [])
+      products: rec.products || []
     });
     setViewMode('create');
   };
 
   const handleDeleteReceipt = (id, no) => {
-    deleteReceiptFromApi(no || id).catch(() => {});
+    deleteReceiptFromApi(id || no)
+      .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+      .catch(() => toast.error('Failed to delete receipt from database'));
     const updated = receipts.filter((r) => r.id !== id && r.receiptNo !== no && r.receiptNo !== id);
     setReceipts(updated);
-    try {
-      localStorage.setItem('alzaydan_crm_receipts', JSON.stringify(updated));
-      const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_receipt_ids') || '[]');
-      if (id && !deleted.includes(id)) deleted.push(id);
-      if (no && !deleted.includes(no)) deleted.push(no);
-      localStorage.setItem('alzaydan_deleted_receipt_ids', JSON.stringify(deleted));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
     toast.success('Receipt deleted from ledger');
   };
 

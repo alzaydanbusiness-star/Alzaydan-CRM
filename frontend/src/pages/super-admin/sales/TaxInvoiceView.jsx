@@ -30,7 +30,15 @@ import {
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
 import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
-import { fetchInvoicesFromApi, saveInvoiceToApi } from '../../../api/crmApi';
+import {
+  fetchInvoicesFromApi,
+  saveInvoiceToApi,
+  deleteInvoiceFromApi,
+  fetchOpportunitiesFromApi,
+  fetchQuotationsFromApi,
+  fetchOrdersFromApi,
+  fetchCustomersFromApi
+} from '../../../api/crmApi';
 
 export default function TaxInvoiceView({
   employees = [],
@@ -146,240 +154,38 @@ export default function TaxInvoiceView({
     return names.length > 0 ? names : ['MUHAMMED RISWAN', 'Super Admin'];
   }, [availableUsers]);
 
-  // Combined opportunities from props and localStorage (including SHAHEER CTEQ#7539 / TAP)
+  const [apiOpportunities, setApiOpportunities] = useState([]);
+  const [apiQuotations, setApiQuotations] = useState([]);
+  const [apiOrders, setApiOrders] = useState([]);
+  const [apiCustomers, setApiCustomers] = useState([]);
+
+  useEffect(() => {
+    fetchOpportunitiesFromApi().then((d) => Array.isArray(d) && setApiOpportunities(d)).catch(() => {});
+    fetchQuotationsFromApi().then((d) => Array.isArray(d) && setApiQuotations(d)).catch(() => {});
+    fetchOrdersFromApi().then((d) => Array.isArray(d) && setApiOrders(d)).catch(() => {});
+    fetchCustomersFromApi().then((d) => Array.isArray(d) && setApiCustomers(d)).catch(() => {});
+  }, []);
+
+  // Combined opportunities from props and Cloudflare D1 (Zero Mock Data)
   const availableOpportunities = useMemo(() => {
-    let savedList = [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_opportunities');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) savedList = parsed;
-      }
-    } catch {}
-
     const map = new Map();
-    // Default system opportunity matching CTEQ#7539 / tap / hai
-    map.set('CTEQ#7539', {
-      id: 7539,
-      code: 'CTEQ#7539',
-      opportunityNumber: 'CTEQ#7539',
-      name: 'tap',
-      title: 'tap',
-      customer: 'hai',
-      customerName: 'hai',
-      owner: 'muhammed shibil',
-      amount: '5250.00',
-      rawAmount: 5250.0,
-      vat: '262.50',
-      total: '5512.50',
-      contactPerson: 'Procurement Department',
-      pointOfContact: 'Procurement Department',
-      mobile: '+971 58 123 4567',
-      location: 'Dubai / UAE',
-      reference: 'CTEQ#7539',
-      opportunityDate: '16-11-2026',
-      products: [
-        {
-          id: 1,
-          itemName: 'tap',
-          itemCode: 'sd44',
-          brand: 'll',
-          quantity: 1,
-          price: 2000,
-          total: 2000
-        },
-        {
-          id: 2,
-          itemName: 'glue',
-          itemCode: 'fufu44',
-          brand: 'lp',
-          quantity: 1,
-          price: 3000,
-          total: 3000
-        }
-      ]
-    });
-
     if (Array.isArray(opportunities)) {
       opportunities.forEach((o) => {
         const key = o.code || o.opportunityNumber || o.name || String(o.id);
         if (key) map.set(key, o);
       });
     }
-    savedList.forEach((po) => {
+    apiOpportunities.forEach((po) => {
       const key = po.code || po.opportunityNumber || po.name || String(po.id);
       if (key) map.set(key, po);
     });
-
     return Array.from(map.values());
-  }, [opportunities]);
+  }, [opportunities, apiOpportunities]);
 
-  // Combined quotations from localStorage and defaults (including SHAHEER CTSQ#4340 / TAP)
-  const availableQuotations = useMemo(() => {
-    let list = [];
-    const deletedQuots = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_quot_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_quotations');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) list = parsed.filter((q) => !deletedQuots.includes(q.id) && !deletedQuots.includes(q.quotationNo));
-      }
-    } catch {}
+  const availableQuotations = useMemo(() => apiQuotations, [apiQuotations]);
+  const availableOrders = useMemo(() => apiOrders, [apiOrders]);
 
-    const map = new Map();
-    if (!deletedQuots.includes('CTSQ#4340') && !deletedQuots.includes(4340)) {
-      map.set('CTSQ#4340', {
-        id: 4340,
-        quotationNo: 'CTSQ#4340',
-        quotationNumber: 'CTSQ#4340',
-        opportunityCode: 'CTEQ#7539',
-        opportunity: 'tap',
-        customer: 'hai',
-        customerName: 'hai',
-        owner: 'muhammed shibil',
-        date: '16-11-2026',
-        amount: '5250.00',
-        rawAmount: 5250.0,
-        vat: '262.50',
-        total: '5512.50',
-        contactPerson: 'Procurement Department',
-        pointOfContact: 'Procurement Department',
-        mobile: '+971 58 123 4567',
-        location: 'Dubai / UAE',
-        reference: 'CTSQ#4340',
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sd44',
-            brand: 'll',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          },
-          {
-            id: 2,
-            itemName: 'glue',
-            itemCode: 'fufu44',
-            brand: 'lp',
-            quantity: 1,
-            price: 3000,
-            total: 3000
-          }
-        ]
-      });
-    }
-
-    list.forEach((rawQ) => {
-      let q = rawQ;
-      if (q.quotationNo === 'CTSQ#4340' || (q.opportunity || '').toLowerCase() === 'tap') {
-        q = {
-          ...q,
-          quotationNo: 'CTSQ#4340',
-          quotationNumber: 'CTSQ#4340',
-          opportunityCode: 'CTEQ#7539',
-          opportunity: 'tap',
-          customer: 'hai',
-          customerName: 'hai',
-          rawAmount: 5250.0,
-          amount: '5250.00',
-          vat: '262.50',
-          total: '5512.50',
-          products: [
-            { id: 1, itemName: 'tap', itemCode: 'sd44', brand: 'll', quantity: 1, price: 2000, total: 2000 },
-            { id: 2, itemName: 'glue', itemCode: 'fufu44', brand: 'lp', quantity: 1, price: 3000, total: 3000 }
-          ]
-        };
-      }
-      const key = q.quotationNo || q.quotationNumber || String(q.id);
-      if (key) map.set(key, q);
-    });
-
-    return Array.from(map.values());
-  }, []);
-
-  // Combined orders from localStorage and defaults (including hai CTSO#3954 / tap)
-  const availableOrders = useMemo(() => {
-    let list = [];
-    const deletedOrders = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_order_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_orders');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) list = parsed.filter((o) => !deletedOrders.includes(o.id) && !deletedOrders.includes(o.orderNo));
-      }
-    } catch {}
-
-    const map = new Map();
-    if (!deletedOrders.includes('CTSO#3954') && !deletedOrders.includes(3954)) {
-      map.set('CTSO#3954', {
-        id: 3954,
-        orderNo: 'CTSO#3954',
-        orderNumber: 'CTSO#3954',
-        opportunity: 'tap',
-        opportunityCode: 'CTEQ#7539',
-        commercialOfferNumber: 'CTSQ#4340',
-        customer: 'hai',
-        customerName: 'hai',
-        owner: 'muhammed shibil',
-        orderDate: '16-11-2026',
-        lpoDate: '16-11-2026',
-        lpoNumber: 'LPO-2026-9871',
-        amount: '5250.00',
-        rawAmount: 5250.0,
-        rawTotal: 5250.0,
-        vat: '262.50',
-        total: '5512.50',
-        contactPerson: 'Procurement Department',
-        pointOfContact: 'Procurement Department',
-        mobile: '+971 58 123 4567',
-        location: 'Dubai / UAE',
-        reference: 'CTSO#3954',
-        orderTitle: 'Order for hai (tap)',
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sd44',
-            brand: 'll',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          },
-          {
-            id: 2,
-            itemName: 'glue',
-            itemCode: 'fufu44',
-            brand: 'lp',
-            quantity: 1,
-            price: 3000,
-            total: 3000
-          }
-        ]
-      });
-    }
-
-    list.forEach((o) => {
-      const key = o.orderNo || o.orderNumber || String(o.id);
-      if (key) map.set(key, o);
-    });
-
-    return Array.from(map.values());
-  }, []);
-
-  // Combined customers from props, localStorage, and linked commercial pipeline
+  // Combined customers from props, Cloudflare D1, and linked commercial pipeline
   const availableCustomers = useMemo(() => {
     const list = [];
     const seen = new Set();
@@ -392,32 +198,16 @@ export default function TaxInvoiceView({
       list.push({ name: clean });
     };
 
-    // Ensure hai and SHAHEER are prominently first
-    addCust('hai');
-    addCust('SHAHEER');
-
     if (Array.isArray(customers)) {
       customers.forEach((c) => addCust(c.name || c.customerName));
     }
-
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_customers');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((c) => addCust(c.name || c.customerName));
-        }
-      }
-    } catch {}
-
+    apiCustomers.forEach((c) => addCust(c.name || c.customerName));
     availableOrders.forEach((o) => addCust(o.customer || o.customerName));
     availableQuotations.forEach((q) => addCust(q.customer || q.customerName));
     availableOpportunities.forEach((opp) => addCust(opp.customer || opp.customerName));
 
-    ['Al Futtaim Engineering', 'Emirates Steel', 'ADNOC Distribution', 'Danube Properties'].forEach(addCust);
-
     return list;
-  }, [customers, availableOrders, availableQuotations, availableOpportunities]);
+  }, [customers, apiCustomers, availableOrders, availableQuotations, availableOpportunities]);
 
   const oppOrderOptions = useMemo(() => {
     const list = [];
@@ -429,11 +219,6 @@ export default function TaxInvoiceView({
       seen.add(clean);
       list.push(clean);
     };
-
-    // Pipeline entries
-    addOpt('CTSO#3954 - TAP (SHAHEER)');
-    addOpt('CTSQ#4340 - TAP (SHAHEER)');
-    addOpt('CTEQ#7539 - TAP (SHAHEER)');
 
     availableOrders.forEach((o) => {
       const num = o.orderNo || o.orderNumber;
@@ -457,89 +242,18 @@ export default function TaxInvoiceView({
       else if (name) addOpt(name);
     });
 
-    ['SO-2026-4402', 'Cold Storage Expansion Phase 2', 'Freezone Fleet Logistics Contract', 'Commercial HVAC Retrofit'].forEach(addOpt);
-
     return list;
   }, [availableOrders, availableQuotations, availableOpportunities]);
 
-  // Live Tax Invoices (Safely initialized, preserving existing data and deletions)
-  const [invoices, setInvoices] = useState(() => {
-    const deleted = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_inv_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_invoices');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((i) => !deleted.includes(i.id) && !deleted.includes(i.invoiceNo));
-        }
-      }
-    } catch {}
-    if (deleted.includes('CTINV#15259') || deleted.includes(1)) {
-      return [];
-    }
-    return [
-      {
-        id: 1,
-        invoiceNo: 'CTINV#15259',
-        date: '16-11-2026',
-        owner: 'MUHAMMED RISWAN',
-        ownerAvatarBg: 'bg-[#011635] text-white',
-        opportunityOrder: 'CTSO#3954',
-        customer: 'SHAHEER',
-        referenceNumber: 'CTSO#3954',
-        lpoNumber: 'LPO-2026-9871',
-        paymentLocation: 'Mussafah Industrial Area, Abu Dhabi',
-        attention: 'Mr. shemeem',
-        description: 'Commercial Tax Invoice for TAP - SHAHEER',
-        nextFollowup: '30-11-2026',
-        rawAmount: 2000.0,
-        rawPaid: 0.0,
-        amount: 'AED 2,100.00',
-        paid: 'AED 0.00',
-        balance: 'AED 2,100.00',
-        status: 'Pending',
-        invoiceType: 'Standard Tax Invoice',
-        productService: 'Commercial Technical Services',
-        bizOpp: 'New Business',
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sk1786',
-            brand: 'lk',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          }
-        ]
-      }
-    ];
-  });
+  // Live Tax Invoices (Database-First from Cloudflare D1, Zero Mock Data)
+  const [invoices, setInvoices] = useState([]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('alzaydan_crm_invoices', JSON.stringify(invoices));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
-  }, [invoices]);
-
-  // Sync from Cloudflare D1 on mount
+  // Sync from Cloudflare D1 on mount (Single Source of Truth)
   useEffect(() => {
     fetchInvoicesFromApi()
       .then((apiInvs) => {
-        if (Array.isArray(apiInvs) && apiInvs.length > 0) {
-          setInvoices((prev) => {
-            const map = new Map();
-            prev.forEach((inv) => map.set(inv.invoiceNo || inv.id, inv));
-            apiInvs.forEach((inv) => map.set(inv.invoiceNo || inv.id, inv));
-            return Array.from(map.values());
-          });
+        if (Array.isArray(apiInvs)) {
+          setInvoices(apiInvs);
         }
       })
       .catch(() => {});
@@ -998,50 +712,46 @@ export default function TaxInvoiceView({
       productImage1: addInvoiceForm.productImage1 || null,
       productImage2: addInvoiceForm.productImage2 || null,
       productImages: [addInvoiceForm.productImage1, addInvoiceForm.productImage2].filter(Boolean),
-      products: addInvoiceForm.products && addInvoiceForm.products.length > 0 ? addInvoiceForm.products : [
-        {
-          id: 1,
-          itemName: 'tap',
-          itemCode: 'sk1786',
-          brand: 'lk',
-          quantity: 1,
-          price: 2000,
-          total: 2000
-        }
-      ]
+      products: addInvoiceForm.products || []
     };
 
     if (editingInvoiceId) {
+      let editedObj = null;
       setInvoices((prev) =>
-        prev.map((inv) =>
-          inv.id === editingInvoiceId
-            ? {
-                ...inv,
-                invoiceNo: addInvoiceForm.invoiceNumber.trim() || inv.invoiceNo,
-                date: addInvoiceForm.invoiceDate || inv.date,
-                customer: addInvoiceForm.customer,
-                opportunityOrder: addInvoiceForm.opportunityOrder,
-                referenceNumber: addInvoiceForm.referenceNumber,
-                lpoDate: addInvoiceForm.lpoDate,
-                lpoNumber: addInvoiceForm.lpoNumber,
-                paymentLocation: addInvoiceForm.paymentLocation,
-                attention: addInvoiceForm.attention,
-                description: addInvoiceForm.description,
-                nextFollowup: addInvoiceForm.invoiceDueDate || inv.nextFollowup,
-                rawAmount: rawAmt,
-                rawPaid: advPaid,
-                amount: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                paid: `AED ${advPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                balance: `AED ${balanceVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                status: status,
-                invoiceType: addInvoiceForm.invoiceType,
-                productImage1: addInvoiceForm.productImage1 || null,
-                productImage2: addInvoiceForm.productImage2 || null,
-                productImages: [addInvoiceForm.productImage1, addInvoiceForm.productImage2].filter(Boolean),
-                products: addInvoiceForm.products || []
-              }
-            : inv
-        )
+        prev.map((inv) => {
+          if (inv.id === editingInvoiceId) {
+            editedObj = {
+              ...inv,
+              invoiceNo: addInvoiceForm.invoiceNumber.trim() || inv.invoiceNo,
+              date: addInvoiceForm.invoiceDate || inv.date,
+              customer: addInvoiceForm.customer,
+              opportunityOrder: addInvoiceForm.opportunityOrder,
+              referenceNumber: addInvoiceForm.referenceNumber,
+              lpoDate: addInvoiceForm.lpoDate,
+              lpoNumber: addInvoiceForm.lpoNumber,
+              paymentLocation: addInvoiceForm.paymentLocation,
+              attention: addInvoiceForm.attention,
+              description: addInvoiceForm.description,
+              nextFollowup: addInvoiceForm.invoiceDueDate || inv.nextFollowup,
+              rawAmount: rawAmt,
+              rawPaid: advPaid,
+              amount: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              paid: `AED ${advPaid.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              balance: `AED ${balanceVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              status: status,
+              invoiceType: addInvoiceForm.invoiceType,
+              productImage1: addInvoiceForm.productImage1 || null,
+              productImage2: addInvoiceForm.productImage2 || null,
+              productImages: [addInvoiceForm.productImage1, addInvoiceForm.productImage2].filter(Boolean),
+              products: addInvoiceForm.products || []
+            };
+            saveInvoiceToApi(editedObj)
+              .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+              .catch(() => toast.error('Failed to update invoice in database'));
+            return editedObj;
+          }
+          return inv;
+        })
       );
       toast.success(`Tax Invoice "${addInvoiceForm.invoiceNumber}" updated successfully!`);
       setEditingInvoiceId(null);
@@ -1051,15 +761,10 @@ export default function TaxInvoiceView({
 
     const updatedList = [newInvoice, ...invoices];
     setInvoices(updatedList);
-    try {
-      localStorage.setItem('alzaydan_crm_invoices', JSON.stringify(updatedList));
-      const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_inv_ids') || '[]');
-      const cleanDeleted = deleted.filter((d) => d !== newInvoice.id && d !== newInvoice.invoiceNo);
-      localStorage.setItem('alzaydan_deleted_inv_ids', JSON.stringify(cleanDeleted));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
     toast.success(`Tax Invoice "${newInvoice.invoiceNo}" generated successfully!`);
-    saveInvoiceToApi(newInvoice).catch(() => {});
+    saveInvoiceToApi(newInvoice)
+      .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+      .catch(() => toast.error('Failed to save invoice to database'));
     setViewMode('list');
 
     // Reset and bump sequence
@@ -1121,14 +826,9 @@ export default function TaxInvoiceView({
   const handleDelete = (id, no) => {
     const updated = invoices.filter((i) => i.id !== id && i.invoiceNo !== no);
     setInvoices(updated);
-    try {
-      localStorage.setItem('alzaydan_crm_invoices', JSON.stringify(updated));
-      const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_inv_ids') || '[]');
-      if (id && !deleted.includes(id)) deleted.push(id);
-      if (no && !deleted.includes(no)) deleted.push(no);
-      localStorage.setItem('alzaydan_deleted_inv_ids', JSON.stringify(deleted));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
+    deleteInvoiceFromApi(id || no)
+      .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
+      .catch(() => toast.error('Failed to delete invoice from database'));
     toast.success(`Invoice ${no || ''} deleted.`);
   };
 

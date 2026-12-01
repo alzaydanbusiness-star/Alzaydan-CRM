@@ -33,6 +33,11 @@ import {
   filterTasksByRole,
   isSalesExecutive
 } from '../../../utils/userDirectory';
+import {
+  fetchTasksFromApi,
+  saveTaskToApi,
+  deleteTaskFromApi
+} from '../../../api/crmApi';
 
 export default function TaskManager({
   employees = [],
@@ -218,30 +223,30 @@ export default function TaskManager({
     title: '',
     description: '',
     assignee: defaultAssignee,
-    taskUnder: 'Gulf Logistics Hub',
+    taskUnder: '',
     taskType: 'Followup',
     priority: 'High',
-    dueDate: 'Nov 18, 2026, 04:00 PM',
+    dueDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
     status: 'Pending'
   });
 
-  // Live commercial task records (Clean state with 0 mock data)
-  const [taskList, setTaskList] = useState(() => {
-    try {
-      const savedTasks = localStorage.getItem('alzaydan_crm_task_list');
-      const parsedTasks = savedTasks ? JSON.parse(savedTasks) : [];
-      return Array.isArray(parsedTasks) ? parsedTasks.map((task) => ({ ...task, dueDate: task.dueDate || '2026-11-18 10:00 AM' })) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Live commercial task records (Database-First from Cloudflare D1, Zero Mock Data)
+  const [taskList, setTaskList] = useState([]);
+
   useEffect(() => {
-    try {
-      localStorage.setItem('alzaydan_crm_task_list', JSON.stringify(taskList));
-    } catch (error) {
-      console.error('Unable to save tasks locally', error);
-    }
-  }, [taskList]);
+    const syncTasks = () => {
+      fetchTasksFromApi()
+        .then((apiTasks) => {
+          if (Array.isArray(apiTasks)) {
+            setTaskList(apiTasks);
+          }
+        })
+        .catch(() => {});
+    };
+    syncTasks();
+    window.addEventListener('alzaydan_task_updated', syncTasks);
+    return () => window.removeEventListener('alzaydan_task_updated', syncTasks);
+  }, []);
 
   // Role-Based Task Visibility: Filter tasks based on organizational hierarchy
   const visibleTasks = useMemo(() => {
@@ -283,14 +288,18 @@ export default function TaskManager({
       prev.map((t) => {
         if (t.id === id) {
           const nextState = !t.completed;
-          toast.success(
-            nextState ? `Task completed: "${t.title}"` : `Task reopened: "${t.title}"`
-          );
-          return {
+          const updated = {
             ...t,
             completed: nextState,
             status: nextState ? 'Completed' : 'Pending'
           };
+          saveTaskToApi(updated)
+            .then(() => window.dispatchEvent(new Event('alzaydan_task_updated')))
+            .catch(() => {});
+          toast.success(
+            nextState ? `Task completed: "${t.title}"` : `Task reopened: "${t.title}"`
+          );
+          return updated;
         }
         return t;
       })
@@ -300,6 +309,9 @@ export default function TaskManager({
   // Delete task
   const handleDeleteTask = (id, title) => {
     setTaskList((prev) => prev.filter((t) => t.id !== id));
+    deleteTaskFromApi(id)
+      .then(() => window.dispatchEvent(new Event('alzaydan_task_updated')))
+      .catch(() => toast.error('Failed to delete task from database'));
     toast.success(`Deleted task: "${title}"`);
   };
 
@@ -315,7 +327,9 @@ export default function TaskManager({
       title: formData.title.trim(),
       description: formData.description.trim() || 'No additional notes provided.',
       assignee: formData.assignee,
+      assignedTo: formData.assignee,
       taskUnder: formData.taskUnder,
+      customer: formData.taskUnder,
       taskType: formData.taskType,
       dueDate: formData.dueDate,
       status: formData.status,
@@ -324,7 +338,18 @@ export default function TaskManager({
     };
 
     if (editingTaskId !== null) {
-      setTaskList((prev) => prev.map((task) => task.id === editingTaskId ? { ...task, ...taskUpdates } : task));
+      setTaskList((prev) =>
+        prev.map((task) => {
+          if (task.id === editingTaskId) {
+            const updated = { ...task, ...taskUpdates };
+            saveTaskToApi(updated)
+              .then(() => window.dispatchEvent(new Event('alzaydan_task_updated')))
+              .catch(() => toast.error('Failed to update task in database'));
+            return updated;
+          }
+          return task;
+        })
+      );
       toast.success('Task updated successfully');
       setEditingTaskId(null);
       setIsCreateModalOpen(false);
@@ -332,9 +357,10 @@ export default function TaskManager({
     }
 
     const newTask = {
-      id: Date.now(),
+      id: `task-${Date.now()}`,
       ...taskUpdates,
       assignee: formData.assignee,
+      assignedTo: formData.assignee,
       assigneeRole: 'Assigned Specialist',
       avatarBg: 'bg-[#011635] text-white',
       createdBy: currentUser?.name || 'Super Admin',
@@ -342,16 +368,19 @@ export default function TaskManager({
     };
 
     setTaskList((prev) => [newTask, ...prev]);
+    saveTaskToApi(newTask)
+      .then(() => window.dispatchEvent(new Event('alzaydan_task_updated')))
+      .catch(() => toast.error('Failed to save task to database'));
     toast.success(`Task successfully created and assigned to ${formData.assignee}!`);
     setIsCreateModalOpen(false);
     setFormData({
       title: '',
       description: '',
       assignee: defaultAssignee,
-      taskUnder: 'Gulf Logistics Hub',
+      taskUnder: '',
       taskType: 'Followup',
       priority: 'High',
-      dueDate: 'Nov 18, 2026, 04:00 PM',
+      dueDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       status: 'Pending'
     });
   };
@@ -467,6 +496,9 @@ export default function TaskManager({
     };
 
     setTaskList((prev) => [newTask, ...prev]);
+    saveTaskToApi(newTask)
+      .then(() => window.dispatchEvent(new Event('alzaydan_task_updated')))
+      .catch(() => toast.error('Failed to save task to database'));
     toast.success(`${activeAddTaskType} created successfully from template "${selectedTemplate}"!`);
     setSelectedTemplate('');
     setInlineTaskTitle('');
@@ -633,12 +665,15 @@ export default function TaskManager({
     setTaskList((prev) =>
       prev.map((t) => {
         if (selectedTaskIds.includes(t.id)) {
-          return {
+          const updated = {
             ...t,
             assignee: bulkAssignee,
+            assignedTo: bulkAssignee,
             assigneeRole: 'Assigned Specialist',
             avatarBg: 'bg-[#011635] text-white'
           };
+          saveTaskToApi(updated).catch(() => {});
+          return updated;
         }
         return t;
       })
@@ -1285,7 +1320,7 @@ export default function TaskManager({
       )}
       {taskActionDialog && selectedTaskForAction && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4">
-          <form onSubmit={(event) => { event.preventDefault(); if (taskActionDialog === 'postpone') { const due = postponeDate ? new Date(postponeDate + 'T' + (postponeTime || '09:00')) : new Date(selectedTaskForAction.dueDate); const nextDue = Number.isNaN(due.getTime()) ? new Date() : due; if (!postponeDate) nextDue.setDate(nextDue.getDate() + 1); setTaskList((prev) => prev.map((task) => task.id === selectedTaskForAction.id ? { ...task, dueDate: nextDue.toLocaleString() } : task)); } else { const dateTime = statusDueDate ? new Date(statusDueDate + 'T' + (statusDueTime || '09:00')).toLocaleString() : selectedTaskForAction.dueDate; setTaskList((prev) => prev.map((task) => task.id === selectedTaskForAction.id ? { ...task, status: statusDraft, completed: statusDraft === 'Completed', dueDate: dateTime, priority: statusPriority, comments: statusComments, note: statusAddNote ? statusComments : task.note } : task)); } setTaskActionDialog(null); toast.success(taskActionDialog === 'postpone' ? 'Task rescheduled' : 'Task status updated'); }} className="w-full max-w-lg rounded-lg bg-white text-sm shadow-2xl max-h-[90vh] overflow-y-auto">
+          <form onSubmit={(event) => { event.preventDefault(); if (taskActionDialog === 'postpone') { const due = postponeDate ? new Date(postponeDate + 'T' + (postponeTime || '09:00')) : new Date(selectedTaskForAction.dueDate); const nextDue = Number.isNaN(due.getTime()) ? new Date() : due; if (!postponeDate) nextDue.setDate(nextDue.getDate() + 1); setTaskList((prev) => prev.map((task) => { if (task.id === selectedTaskForAction.id) { const updated = { ...task, dueDate: nextDue.toLocaleString() }; saveTaskToApi(updated).catch(() => {}); return updated; } return task; })); } else { const dateTime = statusDueDate ? new Date(statusDueDate + 'T' + (statusDueTime || '09:00')).toLocaleString() : selectedTaskForAction.dueDate; setTaskList((prev) => prev.map((task) => { if (task.id === selectedTaskForAction.id) { const updated = { ...task, status: statusDraft, completed: statusDraft === 'Completed', dueDate: dateTime, priority: statusPriority, comments: statusComments, note: statusAddNote ? statusComments : task.note }; saveTaskToApi(updated).catch(() => {}); return updated; } return task; })); } setTaskActionDialog(null); toast.success(taskActionDialog === 'postpone' ? 'Task rescheduled' : 'Task status updated'); }} className="w-full max-w-lg rounded-lg bg-white text-sm shadow-2xl max-h-[90vh] overflow-y-auto">
             <header className="border-b px-6 py-4 text-lg font-bold">{taskActionDialog === 'postpone' ? 'Postpone Task' : 'Change Task Status'}</header>
             <div className="space-y-3 p-5 text-xs">
               {taskActionDialog === 'postpone' ? <><label className="flex items-center justify-between gap-4">Due Date *<input type="date" required value={postponeDate} onChange={(e) => setPostponeDate(e.target.value)} className="rounded border p-2" /></label><label className="flex items-center justify-between gap-4">Time<input type="time" value={postponeTime} onChange={(e) => setPostponeTime(e.target.value)} className="rounded border p-2" /></label></> : <>

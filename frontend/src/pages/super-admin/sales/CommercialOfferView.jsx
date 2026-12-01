@@ -21,6 +21,12 @@ import {
 import { toast } from 'sonner';
 import { getStoredUsers } from '../../../utils/userDirectory';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
+import {
+  fetchQuotationsFromApi,
+  saveQuotationToApi,
+  deleteQuotationFromApi,
+  fetchOpportunitiesFromApi
+} from '../../../api/crmApi';
 
 // Robust deduplication helper: ensures unique quotation records by both id and quotationNo
 const deduplicateQuotations = (items) => {
@@ -140,75 +146,26 @@ export default function CommercialOfferView({
     return list;
   }, [opportunities]);
 
-  // Live Quotations Records (Safely initialized, deduplicated, preserving existing data and deletions)
-  const [quotations, setQuotations] = useState(() => {
-    const deleted = (() => {
-      try {
-        return JSON.parse(localStorage.getItem('alzaydan_deleted_quot_ids') || '[]');
-      } catch {
-        return [];
-      }
-    })();
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_quotations');
-      if (saved !== null) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const filtered = parsed.filter((q) => !deleted.includes(q.id) && !deleted.includes(q.quotationNo));
-          if (filtered.length > 0) return deduplicateQuotations(filtered);
-        }
-      }
-    } catch {}
-    if (deleted.includes('CTSQ#4340') || deleted.includes(1)) {
-      return [];
-    }
-    return [
-      {
-        id: 1,
-        quotationNo: 'CTSQ#4340',
-        opportunityCode: 'CTEQ#7539',
-        owner: 'muhammed shibil',
-        ownerAvatarBg: 'bg-[#011635] text-white',
-        date: '16-11-2026',
-        opportunity: 'tap',
-        customer: 'hai',
-        rawAmount: 5250.0,
-        amount: 'AED 5,250.00',
-        vat: 'AED 262.50',
-        total: 'AED 5,512.50',
-        status: 'Pending',
-        type: 'Supply And Installation',
-        bizOpp: 'New Business',
-        products: [
-          {
-            id: 1,
-            itemName: 'tap',
-            itemCode: 'sd44',
-            brand: 'll',
-            quantity: 1,
-            price: 2000,
-            total: 2000
-          },
-          {
-            id: 2,
-            itemName: 'glue',
-            itemCode: 'fufu44',
-            brand: 'lp',
-            quantity: 1,
-            price: 3000,
-            total: 3000
-          }
-        ]
-      }
-    ];
-  });
+  // Live Quotations Records (Database-First from Cloudflare D1, Zero Mock Data)
+  const [quotations, setQuotations] = useState([]);
+  const [apiOpportunities, setApiOpportunities] = useState([]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('alzaydan_crm_quotations', JSON.stringify(deduplicateQuotations(quotations)));
-      window.dispatchEvent(new Event('alzaydan_quotation_updated'));
-    } catch {}
-  }, [quotations]);
+    fetchQuotationsFromApi()
+      .then((apiQuots) => {
+        if (Array.isArray(apiQuots)) {
+          setQuotations(deduplicateQuotations(apiQuots));
+        }
+      })
+      .catch(() => {});
+    fetchOpportunitiesFromApi()
+      .then((apiOpps) => {
+        if (Array.isArray(apiOpps)) {
+          setApiOpportunities(apiOpps);
+        }
+      })
+      .catch(() => {});
+  }, [syncTick]);
 
   // Compute next available quotation sequence number so duplicates never occur
   const nextQuotationNumber = useMemo(() => {
@@ -223,64 +180,21 @@ export default function CommercialOfferView({
     return `CTSQ#${maxNum}`;
   }, [quotations]);
 
-  // Combined opportunities from props and localStorage with localStorage taking priority
+  // Combined live opportunities from Cloudflare D1 & props
   const availableOpportunities = useMemo(() => {
-    let savedList = [];
-    try {
-      const saved = localStorage.getItem('alzaydan_crm_opportunities');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          savedList = parsed;
-        }
-      }
-    } catch {}
-
     const map = new Map();
-    // Default system opportunity matching CTEQ#7539 / tap / hai
-    map.set('CTEQ#7539', {
-      id: 7539,
-      code: 'CTEQ#7539',
-      name: 'tap',
-      customer: 'hai',
-      owner: 'muhammed shibil',
-      amount: 'AED 5,250.00',
-      rawAmount: 5250.0,
-      products: [
-        {
-          id: 1,
-          itemName: 'tap',
-          itemCode: 'sd44',
-          brand: 'll',
-          quantity: 1,
-          price: 2000,
-          total: 2000
-        },
-        {
-          id: 2,
-          itemName: 'glue',
-          itemCode: 'fufu44',
-          brand: 'lp',
-          quantity: 1,
-          price: 3000,
-          total: 3000
-        }
-      ]
-    });
-
     if (Array.isArray(opportunities)) {
       opportunities.forEach((o) => {
         const key = o.code || o.name || String(o.id);
         if (key) map.set(key, o);
       });
     }
-    savedList.forEach((po) => {
+    apiOpportunities.forEach((po) => {
       const key = po.code || po.name || String(po.id);
       if (key) map.set(key, po);
     });
-
     return Array.from(map.values());
-  }, [opportunities, syncTick]);
+  }, [opportunities, apiOpportunities]);
 
   const handleOpportunitySelect = (oppVal) => {
     if (!oppVal) {
@@ -726,26 +640,34 @@ export default function CommercialOfferView({
     if (editingQuotationId) {
       setQuotations((prev) =>
         deduplicateQuotations(
-          prev.map((q) =>
-            q.id === editingQuotationId
-              ? {
-                  ...q,
-                  quotationNo: cleanNo,
-                  opportunity: addQuotationForm.opportunity,
-                  opportunityCode: addQuotationForm.opportunityCode || q.opportunityCode,
-                  customer: addQuotationForm.customer || q.customer,
-                  owner: addQuotationForm.owner || q.owner || 'MUHAMMED RISWAN',
-                  rawAmount: rawAmt,
-                  amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                  vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                  total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                  type: addQuotationForm.quotationType,
-                  date: addQuotationForm.quotationDate || q.date,
-                  description: addQuotationForm.description || q.description,
-                  products: addQuotationForm.products || q.products || []
-                }
-              : q
-          )
+          prev.map((q) => {
+            if (q.id === editingQuotationId) {
+              const updatedQuot = {
+                ...q,
+                quotationNo: cleanNo,
+                opportunity: addQuotationForm.opportunity,
+                opportunityCode: addQuotationForm.opportunityCode || q.opportunityCode,
+                customer: addQuotationForm.customer || q.customer,
+                owner: addQuotationForm.owner || q.owner || 'Super Admin',
+                rawAmount: rawAmt,
+                amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                total: `AED ${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                type: addQuotationForm.quotationType,
+                date: addQuotationForm.quotationDate || q.date,
+                description: addQuotationForm.description || q.description,
+                products: addQuotationForm.products || q.products || []
+              };
+              saveQuotationToApi(updatedQuot)
+                .then(() => {
+                  window.dispatchEvent(new Event('alzaydan_quotation_updated'));
+                  window.dispatchEvent(new Event('alzaydan_sales_sync'));
+                })
+                .catch(() => toast.error('Failed to update quotation in database'));
+              return updatedQuot;
+            }
+            return q;
+          })
         )
       );
       toast.success(`Quotation "${cleanNo}" updated successfully!`);
@@ -766,7 +688,7 @@ export default function CommercialOfferView({
           opportunity: addQuotationForm.opportunity,
           opportunityCode: addQuotationForm.opportunityCode || updated[existingIdx].opportunityCode,
           customer: addQuotationForm.customer || updated[existingIdx].customer,
-          owner: addQuotationForm.owner || updated[existingIdx].owner || 'MUHAMMED RISWAN',
+          owner: addQuotationForm.owner || updated[existingIdx].owner || 'Super Admin',
           rawAmount: rawAmt,
           amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
           vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
@@ -776,18 +698,19 @@ export default function CommercialOfferView({
           description: addQuotationForm.description || updated[existingIdx].description,
           products: addQuotationForm.products || updated[existingIdx].products || []
         };
+        saveQuotationToApi(updated[existingIdx]).catch(() => {});
         return deduplicateQuotations(updated);
       }
 
       const newQuotation = {
-        id: Date.now(),
+        id: `quot-${Date.now()}`,
         quotationNo: cleanNo,
-        owner: addQuotationForm.owner || 'MUHAMMED RISWAN',
+        owner: addQuotationForm.owner || 'Super Admin',
         ownerAvatarBg: 'bg-[#011635] text-white',
-        date: addQuotationForm.quotationDate || '16-11-2026',
+        date: addQuotationForm.quotationDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
         opportunity: addQuotationForm.opportunity,
         opportunityCode: addQuotationForm.opportunityCode || '',
-        customer: addQuotationForm.customer || 'SHAHEER',
+        customer: addQuotationForm.customer || '',
         rawAmount: rawAmt,
         amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
         vat: `AED ${vatVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
@@ -801,14 +724,12 @@ export default function CommercialOfferView({
       };
 
       const updatedList = deduplicateQuotations([newQuotation, ...prev]);
-      try {
-        localStorage.setItem('alzaydan_crm_quotations', JSON.stringify(updatedList));
-        const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_quot_ids') || '[]');
-        const cleanDeleted = deleted.filter((d) => d !== newQuotation.id && d !== newQuotation.quotationNo && d !== cleanNo);
-        localStorage.setItem('alzaydan_deleted_quot_ids', JSON.stringify(cleanDeleted));
-        window.dispatchEvent(new Event('alzaydan_sales_sync'));
-        window.dispatchEvent(new Event('alzaydan_quotation_updated'));
-      } catch {}
+      saveQuotationToApi(newQuotation)
+        .then(() => {
+          window.dispatchEvent(new Event('alzaydan_sales_sync'));
+          window.dispatchEvent(new Event('alzaydan_quotation_updated'));
+        })
+        .catch(() => toast.error('Failed to save quotation to database'));
       return updatedList;
     });
 
@@ -834,15 +755,12 @@ export default function CommercialOfferView({
   const handleDelete = (id, no) => {
     const updated = quotations.filter((i) => i.id !== id && i.quotationNo !== no);
     setQuotations(updated);
-    try {
-      localStorage.setItem('alzaydan_crm_quotations', JSON.stringify(deduplicateQuotations(updated)));
-      const deleted = JSON.parse(localStorage.getItem('alzaydan_deleted_quot_ids') || '[]');
-      if (id && !deleted.includes(id)) deleted.push(id);
-      if (no && !deleted.includes(no)) deleted.push(no);
-      localStorage.setItem('alzaydan_deleted_quot_ids', JSON.stringify(deleted));
-      window.dispatchEvent(new Event('alzaydan_quotation_updated'));
-      window.dispatchEvent(new Event('alzaydan_sales_sync'));
-    } catch {}
+    deleteQuotationFromApi(id || no)
+      .then(() => {
+        window.dispatchEvent(new Event('alzaydan_quotation_updated'));
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+      })
+      .catch(() => toast.error('Failed to delete quotation from database'));
     if (selectedOfferDetail && (selectedOfferDetail.id === id || selectedOfferDetail.quotationNo === no)) {
       setSelectedOfferDetail(null);
       setViewMode('list');
