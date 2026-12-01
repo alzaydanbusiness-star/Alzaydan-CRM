@@ -227,25 +227,27 @@ export default function CommercialOfferView({
           calcOppSum += parseFloat(String(p.total ?? (p.quantity * p.price || 0)).replace(/,/g, '')) || 0;
         });
       }
-      const finalAmount =
-        calcOppSum > 0
-          ? String(calcOppSum.toFixed(2))
-          : rawNum > 0
-          ? String(rawNum.toFixed(2))
-          : prev.amount;
+      setAddQuotationForm((prev) => {
+        const finalAmount =
+          calcOppSum > 0
+            ? String(calcOppSum.toFixed(2))
+            : rawNum > 0
+            ? String(rawNum.toFixed(2))
+            : prev.amount;
 
-      setAddQuotationForm((prev) => ({
-        ...prev,
-        opportunity: matched.name,
-        opportunityCode: matched.code || '',
-        customer: matched.customer || prev.customer || '',
-        owner: matched.owner || prev.owner || 'MUHAMMED RISWAN',
-        amount: finalAmount,
-        products: matched.products || [],
-        description:
-          prev.description ||
-          (matched.name ? `Commercial Proposal for ${matched.name}` : '')
-      }));
+        return {
+          ...prev,
+          opportunity: matched.name,
+          opportunityCode: matched.code || '',
+          customer: matched.customer || prev.customer || '',
+          owner: matched.owner || prev.owner || 'MUHAMMED RISWAN',
+          amount: finalAmount,
+          products: matched.products || [],
+          description:
+            prev.description ||
+            (matched.name ? `Commercial Proposal for ${matched.name}` : '')
+        };
+      });
       toast.success(
         `Auto-filled quotation with Opportunity ${matched.code ? matched.code + ' ' : ''}(${matched.name}) details!`
       );

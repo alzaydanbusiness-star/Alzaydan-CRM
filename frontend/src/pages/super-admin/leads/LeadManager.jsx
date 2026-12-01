@@ -655,7 +655,7 @@ export default function LeadManager({
         if (typeof setCustomers === 'function') {
           setCustomers(updatedCustList);
         }
-        saveCustomerToApi(newCustObj)
+        saveCustomerToApi(custRecord)
           .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
           .catch(() => {});
       } catch (err) {

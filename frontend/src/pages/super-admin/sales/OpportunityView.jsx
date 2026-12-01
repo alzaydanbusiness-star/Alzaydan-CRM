@@ -96,6 +96,7 @@ export default function OpportunityView({
   const [detailStageDropdownOpen, setDetailStageDropdownOpen] = useState(false);
   const [viewTargetOpp, setViewTargetOpp] = useState(null);
   const [editingOppId, setEditingOppId] = useState(null);
+  const [isSubmittingOpp, setIsSubmittingOpp] = useState(false);
   const [assignOppTarget, setAssignOppTarget] = useState(null);
   const [selectedAssignOwner, setSelectedAssignOwner] = useState(defaultOwner);
   const [quotationOppTarget, setQuotationOppTarget] = useState(null);
@@ -667,7 +668,7 @@ export default function OpportunityView({
   }, []);
 
   // Handler to dynamically update an opportunity's stage and probability
-  const handleUpdateStage = (oppId, newStage) => {
+  const handleUpdateStage = async (oppId, newStage) => {
     const matched = STAGE_CONFIG.find((s) => s.label.toLowerCase() === (newStage || '').toLowerCase()) || {
       label: newStage,
       probability: 10
@@ -692,6 +693,16 @@ export default function OpportunityView({
       return opp;
     });
 
+    const updatedTarget = updatedList.find((o) => o.id === oppId);
+    if (!updatedTarget) return;
+
+    try {
+      await saveOpportunityToApi(updatedTarget);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update opportunity stage in database');
+      return;
+    }
+
     setOpportunities(updatedList);
     try {
       localStorage.setItem('alzaydan_crm_opportunities', JSON.stringify(updatedList));
@@ -701,11 +712,6 @@ export default function OpportunityView({
 
     if (typeof propSetOpportunities === 'function') {
       propSetOpportunities(updatedList);
-    }
-
-    const updatedTarget = updatedList.find((o) => o.id === oppId);
-    if (updatedTarget) {
-      saveOpportunityToApi(updatedTarget).catch(() => {});
     }
 
     if (viewTargetOpp && viewTargetOpp.id === oppId) {
@@ -959,34 +965,49 @@ export default function OpportunityView({
   };
 
   // Add Opportunity submit
-  const handleCreateSubmit = (e) => {
+  const handleCreateSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingOpp) return;
     if (!formData.name.trim()) {
       toast.error('Please enter Opportunity Name');
       return;
     }
 
+    const cleanAmt = Number(String(formData.amount || '').replace(/[^0-9.]/g, '')) || 0;
+    const todayStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
     const newOpp = {
-      id: Date.now(),
-      code: `OPP-${Math.floor(1000 + Math.random() * 9000)}`,
-      owner: formData.owner,
+      id: `opp-${Date.now()}`,
+      code: getNextOpportunitySequence(),
+      owner: formData.owner || defaultOwner,
       ownerAvatarBg: 'bg-[#011635] text-white',
-      oppDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
-      assignedDate: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      oppDate: todayStr,
+      assignedDate: todayStr,
       name: formData.name.trim(),
+      title: formData.name.trim(),
       customer: formData.customer,
-      lastActivity: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      lastActivity: todayStr,
       lastActivityDays: 'Today',
       closeDate: formData.closeDate || '28-11-2026',
       stage: formData.stage,
       probability: Number(formData.probability) || 60,
+      winProbability: Number(formData.probability) || 60,
       rating: formData.rating,
       classification: 'A - Enterprise',
       bizType: 'New Business',
       campaign: formData.campaign,
-      amount: `AED ${Number(formData.amount.replace(/[^0-9]/g, '')).toLocaleString()}`,
+      rawAmount: cleanAmt,
+      amount: `AED ${cleanAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
       status: 'Open'
     };
+
+    setIsSubmittingOpp(true);
+    try {
+      await saveOpportunityToApi(newOpp);
+    } catch (err) {
+      setIsSubmittingOpp(false);
+      toast.error(err?.message || 'Failed to save opportunity to database');
+      return;
+    }
 
     const updatedList = [newOpp, ...opportunities];
     setOpportunities(updatedList);
@@ -1002,11 +1023,8 @@ export default function OpportunityView({
       propSetOpportunities(updatedList);
     }
 
-    const updatedTarget = updatedList.find((o) => o.id === oppId);
-    if (updatedTarget) {
-      saveOpportunityToApi(updatedTarget).catch(() => {});
-    }
-    toast.success(`Opportunity "${newOpp.name}" added successfully!`);
+    setIsSubmittingOpp(false);
+    toast.success(`Opportunity "${newOpp.name}" saved to database!`);
     setIsAddModalOpen(false);
     setFormData({
       name: '',
@@ -1022,25 +1040,33 @@ export default function OpportunityView({
   };
 
   // Submit handler for full Add/Edit Opportunity form (matching Image 2)
-  const handleAddOpportunitySubmit = (e) => {
+  const handleAddOpportunitySubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingOpp) return;
     if (!addOppForm.opportunityTitle.trim()) {
       toast.error('Please enter an Opportunity Title');
       return;
     }
 
+    const todayStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
+
     if (editingOppId) {
+      const existingOpp = opportunities.find((o) => String(o.id) === String(editingOppId));
       const updatedOpp = normalizeOpportunity({
+        ...(existingOpp || {}),
         ...addOppForm,
         id: editingOppId,
         code: addOppForm.opportunityNumber,
         name: addOppForm.opportunityTitle.trim(),
+        title: addOppForm.opportunityTitle.trim(),
         customer: addOppForm.customerName,
         owner: addOppForm.opportunityOwner,
         stage: addOppForm.stage,
         probability: Number(addOppForm.winProbability) || 10,
+        winProbability: Number(addOppForm.winProbability) || 10,
         rating: addOppForm.rating,
         closeDate: addOppForm.closeDate || '19-11-2026',
+        rawAmount: calculatedTotalAmount,
         amount: `AED ${calculatedTotalAmount.toLocaleString('en-US', {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2
@@ -1048,7 +1074,16 @@ export default function OpportunityView({
         products: addOppForm.products || []
       });
 
-      const updatedList = opportunities.map((o) => (o.id === editingOppId ? updatedOpp : o));
+      setIsSubmittingOpp(true);
+      try {
+        await saveOpportunityToApi(updatedOpp);
+      } catch (err) {
+        setIsSubmittingOpp(false);
+        toast.error(err?.message || 'Failed to update opportunity in database');
+        return;
+      }
+
+      const updatedList = opportunities.map((o) => (String(o.id) === String(editingOppId) ? updatedOpp : o));
       setOpportunities(updatedList);
       try {
         localStorage.setItem('alzaydan_crm_opportunities', JSON.stringify(updatedList));
@@ -1061,42 +1096,59 @@ export default function OpportunityView({
       if (typeof propSetOpportunities === 'function') {
         propSetOpportunities(updatedList);
       }
-      if (viewTargetOpp && viewTargetOpp.id === editingOppId) {
+      if (viewTargetOpp && String(viewTargetOpp.id) === String(editingOppId)) {
         setViewTargetOpp(updatedOpp);
       }
-      toast.success(`Opportunity "${updatedOpp.name}" updated successfully!`);
+      setIsSubmittingOpp(false);
+      toast.success(`Opportunity "${updatedOpp.name}" updated in database!`);
       setEditingOppId(null);
       setViewMode('list');
       return;
     }
 
-    const nextId = Date.now();
-    const oppCode = addOppForm.opportunityNumber || getNextOpportunitySequence();
-    const newOpp = {
+    const nextId = `opp-${Date.now()}`;
+    const rawCode = (addOppForm.opportunityNumber || '').trim();
+    const codeExists = rawCode && opportunities.some((o) => String(o.code || '').toLowerCase() === rawCode.toLowerCase());
+    const oppCode = !rawCode || codeExists ? getNextOpportunitySequence() : rawCode;
+    const newOpp = normalizeOpportunity({
+      ...addOppForm,
       id: nextId,
       code: oppCode,
-      owner: addOppForm.opportunityOwner,
+      opportunityNumber: oppCode,
+      owner: addOppForm.opportunityOwner || defaultOwner,
       ownerAvatarBg: 'bg-[#011635] text-white',
-      oppDate: addOppForm.opportunityDate || '16-11-2026',
-      assignedDate: addOppForm.opportunityDate || '16-11-2026',
+      oppDate: addOppForm.opportunityDate || todayStr,
+      assignedDate: addOppForm.opportunityDate || todayStr,
       name: addOppForm.opportunityTitle.trim(),
+      title: addOppForm.opportunityTitle.trim(),
       customer: addOppForm.customerName,
-      lastActivity: '16-11-2026',
+      lastActivity: todayStr,
       lastActivityDays: 'Today',
       closeDate: addOppForm.closeDate || '28-11-2026',
       stage: addOppForm.stage,
       probability: Number(addOppForm.winProbability) || 10,
+      winProbability: Number(addOppForm.winProbability) || 10,
       rating: addOppForm.rating,
       classification: 'A - Enterprise',
       bizType: addOppForm.type,
       campaign: addOppForm.campaign,
+      rawAmount: calculatedTotalAmount,
       amount: `AED ${calculatedTotalAmount.toLocaleString('en-US', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
       })}`,
       status: 'Open',
       products: addOppForm.products || []
-    };
+    });
+
+    setIsSubmittingOpp(true);
+    try {
+      await saveOpportunityToApi(newOpp);
+    } catch (err) {
+      setIsSubmittingOpp(false);
+      toast.error(err?.message || 'Failed to save opportunity to database');
+      return;
+    }
 
     const updatedList = [newOpp, ...opportunities];
     setOpportunities(updatedList);
@@ -1112,11 +1164,8 @@ export default function OpportunityView({
       propSetOpportunities(updatedList);
     }
 
-    const updatedTarget = updatedList.find((o) => o.id === oppId);
-    if (updatedTarget) {
-      saveOpportunityToApi(updatedTarget).catch(() => {});
-    }
-    toast.success(`Opportunity "${newOpp.name}" added successfully!`);
+    setIsSubmittingOpp(false);
+    toast.success(`Opportunity "${newOpp.name}" saved to database!`);
     setViewMode('list');
 
     // Reset form for next entry
@@ -1140,9 +1189,9 @@ export default function OpportunityView({
       type: 'New Business',
       location: '',
       reference: '',
-      opportunityNumber: `CTEQ#${7540 + opportunities.length}`,
+      opportunityNumber: `CTEQ#${7540 + updatedList.length}`,
       leadNumber: '',
-      opportunityDate: '16-11-2026',
+      opportunityDate: todayStr,
       pointOfContact: '',
       stage: 'Enquiry',
       campaign: '',
@@ -1219,7 +1268,8 @@ export default function OpportunityView({
     setActiveActionId(null);
   };
 
-  const handleSaveAssignment = () => {
+  const handleSaveAssignment = async () => {
+    if (isSubmittingOpp) return;
     let targetIds = [];
     if (selectedIds && selectedIds.length > 0) {
       targetIds = [...selectedIds];
@@ -1266,6 +1316,16 @@ export default function OpportunityView({
       return o;
     });
 
+    const assignedTargets = updatedList.filter((o) => targetIds.includes(o.id));
+    setIsSubmittingOpp(true);
+    try {
+      await Promise.all(assignedTargets.map((o) => saveOpportunityToApi(o)));
+    } catch (err) {
+      setIsSubmittingOpp(false);
+      toast.error(err?.message || 'Failed to save opportunity assignment to database');
+      return;
+    }
+
     setOpportunities(updatedList);
 
     try {
@@ -1280,20 +1340,14 @@ export default function OpportunityView({
       propSetOpportunities(updatedList);
     }
 
-    const updatedTarget = updatedList.find((o) => o.id === oppId);
-    if (updatedTarget) {
-      saveOpportunityToApi(updatedTarget).catch(() => {});
-    }
-
     if (viewTargetOpp && targetIds.includes(viewTargetOpp.id)) {
       const targetOpp = updatedList.find((o) => o.id === viewTargetOpp.id);
       if (targetOpp) setViewTargetOpp(targetOpp);
     }
 
-    const assignedNames = opportunities
-      .filter((o) => targetIds.includes(o.id))
-      .map((o) => o.name || o.title || 'Opportunity');
+    const assignedNames = assignedTargets.map((o) => o.name || o.title || 'Opportunity');
 
+    setIsSubmittingOpp(false);
     toast.success(
       targetIds.length === 1
         ? `Opportunity "${assignedNames[0]}" assigned to ${selectedAssignOwner}!`
@@ -2397,9 +2451,10 @@ export default function OpportunityView({
               </button>
               <button
                 type="submit"
-                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
+                disabled={isSubmittingOpp}
+                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
               >
-                Submit
+                {isSubmittingOpp ? 'Submitting...' : 'Submit'}
               </button>
               <button
                 type="button"
@@ -4042,9 +4097,10 @@ export default function OpportunityView({
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white font-bold transition shadow-xs cursor-pointer"
+                    disabled={isSubmittingOpp}
+                    className="px-5 py-2 rounded-xl bg-[#10B981] hover:bg-[#059669] disabled:opacity-60 text-white font-bold transition shadow-xs cursor-pointer"
                   >
-                    Create Opportunity
+                    {isSubmittingOpp ? 'Creating...' : 'Create Opportunity'}
                   </button>
                 </div>
               </form>
