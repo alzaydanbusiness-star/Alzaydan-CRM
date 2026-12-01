@@ -90,100 +90,101 @@ export default function LoginPage() {
       <Toaster position="top-right" richColors theme="light" />
 
       {/* ================= LEFT SECTION: Rich Corporate Visual & Branding ================= */}
-      <div className="w-full lg:w-[57.5%] relative overflow-hidden flex flex-col justify-start px-5 pt-6 pb-12 sm:px-9 sm:pt-8 sm:pb-12 lg:px-12 lg:pt-10 lg:pb-10 text-white lg:h-full shadow-2xl z-10 shrink-0 select-none bg-[#011635]">
+      <div className="w-full lg:w-[57.5%] relative overflow-hidden flex flex-col justify-start bg-[#011635] lg:bg-transparent lg:px-12 lg:pt-10 lg:pb-10 text-white lg:h-full shadow-2xl z-10 shrink-0 select-none">
 
-        {/* Full cohesive background: Sky, Clouds, HQ Building & Neon Accent */}
+        {/* Desktop-Only Full-Bleed Background (100% untouched on lg+) */}
         <img
           src={alzaydanLoginLeftBg}
           alt="Al Zaydan International Modern Headquarters"
-          className="absolute inset-0 w-full h-full object-cover object-center lg:object-bottom select-none pointer-events-none z-0"
+          className="hidden lg:block absolute inset-0 w-full h-full object-cover object-bottom select-none pointer-events-none z-0"
         />
 
-        {/* Mobile/Tablet High-Contrast Gradient Scrim so white text never clashes with bright building */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#011635]/95 via-[#011635]/85 to-[#002B66]/85 lg:bg-gradient-to-b lg:from-[#011635]/35 lg:via-transparent lg:to-transparent pointer-events-none z-0" />
-
-        {/* Top Header: Brand Logo */}
-        <div className="relative z-10 flex items-center">
-          {/* Brand Logo & Name */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <AlZaydanCrest className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 drop-shadow-sm" twoTone={true} />
-            <div className="leading-tight">
-              <span className="text-sm sm:text-base font-black tracking-wider text-white block">
-                AL ZAYDAN
-              </span>
-              <span className="text-[10px] sm:text-xs text-white/90 font-bold tracking-widest uppercase block mt-0.5">
-                INTERNATIONAL
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Headline, Subtitle & 4 Feature Pillars (Corporate White on Dark Blue) */}
-        <div className="relative z-10 mt-5 sm:mt-7 lg:mt-8 max-w-xl">
-          <h1 className="text-[22px] sm:text-3xl lg:text-[34px] xl:text-[38px] font-black text-white tracking-tight leading-[1.15] drop-shadow-xs">
-            Enterprise CRM for <br className="hidden sm:inline" />
-            <span className="text-white"> Global Trade</span>
-          </h1>
-
-          <p className="text-blue-100/95 text-xs sm:text-sm lg:text-[14px] leading-relaxed max-w-[420px] font-normal mt-2 sm:mt-3 mb-4 sm:mb-6">
-            Manage sales, customers, quotations, and commercial operations in one unified platform.
-          </p>
-
-          {/* 4 Feature Pillars: 2x2 compact grid on mobile, 4 columns on sm+/desktop */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-3 gap-x-2 sm:gap-0 sm:divide-x sm:divide-white/20 max-w-[400px] bg-white/10 backdrop-blur-xs rounded-2xl p-3 border border-white/15 sm:bg-transparent sm:backdrop-blur-none sm:rounded-none sm:p-0 sm:border-0">
-            <div className="flex sm:flex-col items-center sm:text-center gap-2 sm:gap-0 sm:pr-2">
-              <BarChart3 className="w-4 h-4 sm:w-6 sm:h-6 text-blue-200 sm:text-white sm:mb-1.5 shrink-0" />
-              <div className="flex flex-col text-left sm:text-center">
-                <span className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
-                  Sales
+        {/* Upper Branding Text Block (Solid navy sky on mobile, overlaid on desktop sky) */}
+        <div className="relative z-10 px-5 pt-6 pb-3 sm:px-9 sm:pt-8 sm:pb-4 lg:p-0">
+          {/* Top Header: Brand Logo */}
+          <div className="flex items-center">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <AlZaydanCrest className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 drop-shadow-sm" twoTone={true} />
+              <div className="leading-tight">
+                <span className="text-sm sm:text-base font-black tracking-wider text-white block">
+                  AL ZAYDAN
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-normal text-blue-100/85 leading-tight">
-                  Management
+                <span className="text-[10px] sm:text-xs text-white/90 font-bold tracking-widest uppercase block mt-0.5">
+                  INTERNATIONAL
                 </span>
               </div>
             </div>
+          </div>
 
-            <div className="flex sm:flex-col items-center sm:text-center gap-2 sm:gap-0 sm:px-2">
-              <Package className="w-4 h-4 sm:w-6 sm:h-6 text-blue-200 sm:text-white sm:mb-1.5 shrink-0" />
-              <div className="flex flex-col text-left sm:text-center">
-                <span className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
+          {/* Headline, Subtitle & 4 Feature Pillars */}
+          <div className="mt-4 sm:mt-6 lg:mt-8 max-w-xl">
+            <h1 className="text-[22px] sm:text-3xl lg:text-[34px] xl:text-[38px] font-black text-white tracking-tight leading-[1.15]">
+              Enterprise CRM for <br className="hidden sm:inline" />
+              <span className="text-white"> Global Trade</span>
+            </h1>
+
+            <p className="text-blue-100/90 text-xs sm:text-sm lg:text-[14px] leading-relaxed max-w-[420px] font-normal mt-2 sm:mt-3 mb-4 sm:mb-6">
+              Manage sales, customers, quotations, and commercial operations in one unified platform.
+            </p>
+
+            {/* 4 Feature Pillars */}
+            <div className="grid grid-cols-4 divide-x divide-white/20 max-w-[380px] sm:max-w-[400px]">
+              <div className="flex flex-col items-center text-center pr-1.5 sm:pr-2">
+                <BarChart3 className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
+                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
+                  Sales
+                </span>
+                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
+                  Management
+                </span>
+              </div>
+
+              <div className="flex flex-col items-center text-center px-1.5 sm:px-2">
+                <Package className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
+                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
                   Inventory
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-normal text-blue-100/85 leading-tight">
+                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
                   Control
                 </span>
               </div>
-            </div>
 
-            <div className="flex sm:flex-col items-center sm:text-center gap-2 sm:gap-0 sm:px-2">
-              <Users className="w-4 h-4 sm:w-6 sm:h-6 text-blue-200 sm:text-white sm:mb-1.5 shrink-0" />
-              <div className="flex flex-col text-left sm:text-center">
-                <span className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
+              <div className="flex flex-col items-center text-center px-1.5 sm:px-2">
+                <Users className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
+                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
                   Customer
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-normal text-blue-100/85 leading-tight">
+                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
                   Management
                 </span>
               </div>
-            </div>
 
-            <div className="flex sm:flex-col items-center sm:text-center gap-2 sm:gap-0 sm:pl-2">
-              <FileCheck2 className="w-4 h-4 sm:w-6 sm:h-6 text-blue-200 sm:text-white sm:mb-1.5 shrink-0" />
-              <div className="flex flex-col text-left sm:text-center">
-                <span className="text-[11px] sm:text-xs font-semibold text-white leading-tight">
+              <div className="flex flex-col items-center text-center pl-1.5 sm:pl-2">
+                <FileCheck2 className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
+                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
                   Quotations
                 </span>
-                <span className="text-[10px] sm:text-[11px] font-normal text-blue-100/85 leading-tight">
+                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
                   &amp; Approvals
                 </span>
               </div>
             </div>
           </div>
         </div>
+
+        {/* Mobile-Only Clear Full HQ Building Image (Unobscured, below text & above login card) */}
+        <div className="lg:hidden relative w-full h-56 sm:h-68 overflow-hidden">
+          <img
+            src={alzaydanLoginLeftBg}
+            alt="Al Zaydan International Modern Headquarters"
+            className="w-full h-full object-cover object-bottom select-none pointer-events-none"
+          />
+          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[#011635] via-[#011635]/60 to-transparent pointer-events-none" />
+        </div>
       </div>
 
       {/* ================= RIGHT SECTION: Crisp Floating Sign In Box ================= */}
-      <div className="w-full lg:w-[42.5%] flex flex-col items-center justify-start lg:justify-center px-4 pb-8 pt-0 sm:px-6 sm:pb-10 lg:p-8 relative bg-gradient-to-br from-[#EEF5FD] via-[#E4EFFB] to-[#DCEBFB] lg:h-full lg:overflow-y-auto flex-1">
+      <div className="w-full lg:w-[42.5%] flex flex-col items-center justify-start lg:justify-center px-4 py-6 pb-8 sm:px-6 sm:py-8 lg:p-8 relative bg-gradient-to-br from-[#EEF5FD] via-[#E4EFFB] to-[#DCEBFB] lg:h-full lg:overflow-y-auto flex-1">
 
         {/* Subtle Decorative Wave Curve in Background */}
         <div className="absolute inset-0 pointer-events-none opacity-40 overflow-hidden">
@@ -193,8 +194,8 @@ export default function LoginPage() {
           </svg>
         </div>
 
-        {/* Clean Floating White Login Card */}
-        <div className="w-full max-w-[400px] bg-white rounded-3xl sm:rounded-[32px] p-6 sm:p-8 shadow-2xl shadow-blue-900/10 border border-white/80 relative z-20 -mt-6 lg:mt-0">
+        {/* Clean Floating White Login Card (Directly under the building on mobile, untouched on desktop) */}
+        <div className="w-full max-w-[395px] bg-white rounded-[28px] sm:rounded-[32px] p-6 sm:p-8 shadow-2xl shadow-blue-900/10 border border-white/80 relative z-10">
 
           {/* Logo Header: Horizontal Crest & Text */}
           <div className="flex items-center justify-center gap-2.5 mb-4">
