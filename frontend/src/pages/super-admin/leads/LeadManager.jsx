@@ -33,12 +33,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers, getLoggedInUser, filterLeadsByRole, isSalesExecutive } from '../../../utils/userDirectory';
+import { buildCustomerRecordFromLead, getNextDocumentSequence } from '../../../utils/salesUtils';
 import {
   fetchLeadsFromApi,
   saveLeadToApi,
   deleteLeadFromApi,
   fetchCustomersFromApi,
   saveCustomerToApi,
+  saveContactToApi,
   saveOpportunityToApi
 } from '../../../api/crmApi';
 
@@ -199,6 +201,7 @@ export default function LeadManager({
   const [statusRatingLead, setStatusRatingLead] = useState(null);
   const [statusRatingDraft, setStatusRatingDraft] = useState({ status: 'Pending', rating: 'COLD', comments: '', addNote: false });
   const [isAddCustomerModalOpen, setIsAddCustomerModalOpen] = useState(false);
+  const [isSubmittingLead, setIsSubmittingLead] = useState(false);
   const [newCustomerDraft, setNewCustomerDraft] = useState({
     name: '',
     contactPerson: '',
@@ -560,9 +563,71 @@ export default function LeadManager({
     });
   };
 
+  const syncCustomerAndContactToD1 = async (custRecord, contactPersonName = '', designation = '', country = '') => {
+    if (!custRecord) return;
+    await saveCustomerToApi(custRecord);
+
+    setApiCustomers((prev) => [
+      custRecord,
+      ...prev.filter(
+        (c) =>
+          String(c.id) !== String(custRecord.id) &&
+          String(c.name || '').trim().toLowerCase() !== custRecord.name.toLowerCase()
+      )
+    ]);
+
+    if (typeof setCustomers === 'function') {
+      setCustomers((prev) => {
+        const list = Array.isArray(prev) ? prev : [];
+        return [
+          custRecord,
+          ...list.filter(
+            (c) =>
+              String(c.id) !== String(custRecord.id) &&
+              String(c.name || '').trim().toLowerCase() !== custRecord.name.toLowerCase()
+          )
+        ];
+      });
+    }
+
+    try {
+      const storedCust = JSON.parse(localStorage.getItem('alzaydan_crm_customers') || '[]');
+      const updated = [
+        custRecord,
+        ...storedCust.filter(
+          (c) =>
+            String(c.id) !== String(custRecord.id) &&
+            String(c.name || '').trim().toLowerCase() !== custRecord.name.toLowerCase()
+        )
+      ];
+      localStorage.setItem('alzaydan_crm_customers', JSON.stringify(updated));
+    } catch {}
+
+    const cleanContact = String(contactPersonName || '').trim();
+    if (cleanContact) {
+      await saveContactToApi({
+        id: `cont-${Date.now()}`,
+        name: cleanContact,
+        designation: designation || '',
+        customerName: custRecord.name,
+        owner: custRecord.owner || 'Super Admin',
+        mobile: custRecord.phone || '',
+        email: custRecord.email || '',
+        location: custRecord.location || 'Dubai, UAE',
+        address: custRecord.address || custRecord.location || 'Dubai, UAE',
+        country: country || 'United Arab Emirates',
+        isPrimary: true
+      }).catch(() => {});
+    }
+
+    window.dispatchEvent(new Event('alzaydan_customer_updated'));
+  };
+
   // Handle Add Lead form submit (matching Image 1)
-  const handleAddLeadSubmit = (e) => {
+  const handleAddLeadSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingLead) return;
+
     const finalCustName = (addLeadForm.customerName || '').trim();
     const finalContactName = (addLeadForm.contactName || '').trim();
     if (!finalCustName && !finalContactName) {
@@ -570,17 +635,27 @@ export default function LeadManager({
       return;
     }
 
-    const nextId = Date.now();
+    const nextId = `lead-${Date.now()}`;
     const phoneFormatted = addLeadForm.businessMobile
       ? `${addLeadForm.businessMobilePrefix} ${addLeadForm.businessMobile}`
       : '+971 50 123 4567';
+    const nextLeadSeq = getNextDocumentSequence(leadList, 'CTL#', 1002, ['leadCode']);
+    const typedLeadNo = (addLeadForm.leadNumber || '').trim();
+    const leadNoExists =
+      typedLeadNo && leadList.some((l) => String(l.leadCode || '').trim().toLowerCase() === typedLeadNo.toLowerCase());
+    const finalLeadCode = !typedLeadNo || leadNoExists ? nextLeadSeq : typedLeadNo;
+
+    const resolvedOwner = (isRep
+      ? (activeUser?.name || addLeadForm.leadOwner || 'Sales Executive')
+      : (addLeadForm.leadOwner || 'Super Admin')
+    ).replace(' (EMPLOYEE)', '');
 
     const createdLead = {
       id: nextId,
       codeNum: String(100016 + leadList.length),
-      leadCode: addLeadForm.leadNumber || `CTL#${1002 + leadList.length}`,
-      date: addLeadForm.leadDate || '16-11-2026',
-      assignedDate: addLeadForm.leadDate || '16-11-2026',
+      leadCode: finalLeadCode,
+      date: addLeadForm.leadDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
+      assignedDate: addLeadForm.leadDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       assignedTo: (isRep
         ? (activeUser?.name || addLeadForm.leadOwner || 'Sales Executive')
         : (addLeadForm.assignTo || addLeadForm.leadOwner || 'Super Admin')
@@ -602,86 +677,69 @@ export default function LeadManager({
       sourceName: addLeadForm.sourceName || '',
       createdBy: activeUser?.name || 'Super Admin',
       creatorAvatarBg: 'bg-slate-800 text-white',
-      owner: (isRep
-        ? (activeUser?.name || addLeadForm.leadOwner || 'Sales Executive')
-        : (addLeadForm.leadOwner || 'Super Admin')
-      ).replace(' (EMPLOYEE)', ''),
+      owner: resolvedOwner,
       ownerAvatarBg: 'bg-emerald-600 text-white',
       rating: addLeadForm.rating,
       status: addLeadForm.status,
-      lastActivityDate: addLeadForm.leadDate || '16-11-2026',
+      lastActivityDate: addLeadForm.leadDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       lastActivityDays: 'Today',
       source: addLeadForm.source || 'Direct Inbound',
       verified: true
     };
 
-    // Auto-create / register customer in Customer Directory & localStorage
-    if (finalCustName) {
-      try {
-        const storedCust = JSON.parse(localStorage.getItem('alzaydan_crm_customers') || '[]');
-        const existingIdx = storedCust.findIndex((c) => (c.name || '').toLowerCase() === finalCustName.toLowerCase());
-        const custRecord = {
-          id: existingIdx >= 0 ? storedCust[existingIdx].id : Date.now() + 10,
-          code: existingIdx >= 0 ? storedCust[existingIdx].code : `AZ-CUST-${100 + storedCust.length + 1}`,
-          date: addLeadForm.leadDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
-          name: finalCustName,
-          company: finalCustName,
-          type: 'Customer',
-          owner: addLeadForm.leadOwner.replace(' (EMPLOYEE)', ''),
-          ownerAvatarBg: 'bg-[#011635] text-white',
-          phone: phoneFormatted,
-          email: addLeadForm.email.trim() || 'info@client.ae',
-          location: addLeadForm.location.trim() || 'Dubai, UAE',
-          address: addLeadForm.location.trim() || 'Dubai, UAE',
-          website: addLeadForm.website.trim(),
-          primaryContact: finalContactName,
-          contactPerson: finalContactName,
-          contactPhone: phoneFormatted,
-          contactEmail: addLeadForm.email.trim() || 'info@client.ae',
-          status: 'Active',
-          lastEnquiry: addLeadForm.leadDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
-          openEnquiries: '1 Enquiry',
-          lastOrder: 'N/A',
-          outstanding: 'AED 0.00'
-        };
+    const custRecord = buildCustomerRecordFromLead({
+      customerName: finalCustName,
+      contactName: finalContactName,
+      phone: phoneFormatted,
+      email: addLeadForm.email.trim(),
+      location: addLeadForm.location.trim(),
+      website: addLeadForm.website.trim(),
+      owner: resolvedOwner,
+      date: createdLead.date,
+      existingCustomers: availableCustomers
+    });
 
-        let updatedCustList;
-        if (existingIdx >= 0) {
-          updatedCustList = [...storedCust];
-          updatedCustList[existingIdx] = { ...storedCust[existingIdx], ...custRecord };
-        } else {
-          updatedCustList = [custRecord, ...storedCust];
-        }
-        if (typeof setCustomers === 'function') {
-          setCustomers(updatedCustList);
-        }
-        saveCustomerToApi(custRecord)
-          .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
-          .catch(() => {});
-      } catch (err) {
-        console.error('Failed to auto-register customer from lead:', err);
+    setIsSubmittingLead(true);
+    try {
+      await saveLeadToApi(createdLead);
+      if (custRecord) {
+        await syncCustomerAndContactToD1(
+          custRecord,
+          finalContactName,
+          addLeadForm.designation,
+          addLeadForm.nationality
+        );
       }
+
+      const nextLeads = [createdLead, ...leadList];
+      setLeadList(nextLeads);
+      window.dispatchEvent(new Event('alzaydan_lead_updated'));
+
+      toast.success(
+        custRecord
+          ? `Lead ${createdLead.leadCode} & Customer "${custRecord.name}" saved to database!`
+          : `Lead ${createdLead.leadCode} saved to database!`
+      );
+      setViewMode('list');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+
+      // Reset form for next entry
+      setAddLeadForm((prev) => ({
+        ...prev,
+        contactName: '',
+        customerName: '',
+        businessMobile: '',
+        email: '',
+        website: '',
+        location: '',
+        comments: '',
+        leadNumber: getNextDocumentSequence(nextLeads, 'CTL#', 1002, ['leadCode'])
+      }));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save lead and customer to database');
+    } finally {
+      setIsSubmittingLead(false);
     }
-
-    setLeadList((prev) => [createdLead, ...prev]);
-    saveLeadToApi(createdLead)
-      .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
-      .catch(() => toast.error('Failed to save lead to database'));
-    toast.success(`Lead ${createdLead.leadCode} (${createdLead.name}) and Customer "${finalCustName}" created successfully!`);
-    setViewMode('list');
-
-    // Reset form for next entry
-    setAddLeadForm((prev) => ({
-      ...prev,
-      contactName: '',
-      customerName: '',
-      businessMobile: '',
-      email: '',
-      website: '',
-      location: '',
-      comments: '',
-      leadNumber: `CTL#${1003 + leadList.length}`
-    }));
   };
 
   // Open View Lead page (Image 2)
@@ -851,107 +909,109 @@ export default function LeadManager({
   };
 
   // Handle Convert Lead submit (Image 6)
-  const handleConvertLeadSubmit = (e) => {
+  const handleConvertLeadSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmittingLead) return;
     if (!convertForm.customerName.trim() && !convertForm.contactName.trim()) {
       toast.error('Please enter Contact Name or Customer Name');
       return;
     }
 
-    // 1. Create Customer
-    const newCustomer = {
-      id: Date.now(),
-      name: convertForm.customerName.trim() || convertForm.contactName.trim(),
+    // 1. Build Customer payload backed by live D1
+    const newCustomer = buildCustomerRecordFromLead({
       customerName: convertForm.customerName.trim(),
-      contactPerson: convertForm.contactName.trim(),
+      contactName: convertForm.contactName.trim(),
       phone: convertForm.businessMobile,
       email: convertForm.email,
       location: convertForm.location,
-      country: convertForm.country,
+      website: convertForm.website,
       owner: convertForm.owner,
-      status: 'Active',
-      type: 'Client',
-      industry: convertForm.industryType,
-      trn: convertForm.trn,
-      website: convertForm.website
-    };
+      existingCustomers: availableCustomers,
+      extra: {
+        type: 'Client',
+        industry: convertForm.industryType,
+        trn: convertForm.trn,
+        country: convertForm.country
+      }
+    });
 
+    setIsSubmittingLead(true);
     try {
-      const storedCust = JSON.parse(localStorage.getItem('alzaydan_crm_customers') || '[]');
-      const updatedCust = [newCustomer, ...storedCust.filter(c => c.name !== newCustomer.name)];
-      localStorage.setItem('alzaydan_crm_customers', JSON.stringify(updatedCust));
-      if (typeof setCustomers === 'function') {
-        setCustomers(updatedCust);
+      if (newCustomer) {
+        await syncCustomerAndContactToD1(
+          newCustomer,
+          convertForm.contactName.trim(),
+          '',
+          convertForm.country
+        );
       }
-    } catch {}
 
-    // 2. If addOpportunity is checked, create Opportunity
-    if (convertForm.addOpportunity) {
-      const oppCode = convertForm.opportunityNumber || `CTEQ#${Math.floor(1000 + Math.random() * 9000)}`;
-      const oppTitle = convertForm.opportunityTitle || `${convertForm.customerName} - Commercial Opportunity`;
-      const oppOwner = convertForm.owner || 'shemin';
-      const oppDateFormatted = convertForm.opportunityDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
-      const oppAmount = convertForm.amount ? (String(convertForm.amount).startsWith('AED') ? convertForm.amount : `AED ${convertForm.amount}`) : 'AED 0';
+      // 2. If addOpportunity is checked, create Opportunity in D1
+      if (convertForm.addOpportunity) {
+        const oppCode = convertForm.opportunityNumber || `CTEQ#${Math.floor(1000 + Math.random() * 9000)}`;
+        const oppTitle = convertForm.opportunityTitle || `${convertForm.customerName || convertForm.contactName} - Commercial Opportunity`;
+        const oppOwner = convertForm.owner || 'Super Admin';
+        const oppDateFormatted = convertForm.opportunityDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
+        const oppAmount = convertForm.amount ? (String(convertForm.amount).startsWith('AED') ? convertForm.amount : `AED ${convertForm.amount}`) : 'AED 0';
 
-      const newOpp = {
-        id: Date.now() + 1,
-        code: oppCode,
-        opportunityNumber: oppCode,
-        name: oppTitle,
-        title: oppTitle,
-        customerName: convertForm.customerName,
-        customer: convertForm.customerName,
-        pointOfContact: convertForm.contactName,
-        contactPerson: convertForm.contactName,
-        owner: oppOwner,
-        opportunityOwner: oppOwner,
-        salesRep: oppOwner,
-        ownerAvatarBg: 'bg-[#011635] text-white',
-        leadNumber: convertForm.leadNumberOrigin,
-        source: convertForm.oppSource,
-        sourceName: convertForm.oppSourceName,
-        rating: convertForm.oppRating || 'COLD',
-        stage: convertForm.oppStage || 'Enquiry',
-        probability: Number(convertForm.winProbability) || 10,
-        winProbability: Number(convertForm.winProbability) || 10,
-        classification: 'A - Enterprise',
-        bizType: convertForm.oppBizOpportunity || 'New Business',
-        businessOpportunity: convertForm.oppBizOpportunity || 'New Business',
-        amount: oppAmount,
-        closeDate: convertForm.closeDate || '28-11-2026',
-        oppDate: oppDateFormatted,
-        assignedDate: oppDateFormatted,
-        date: oppDateFormatted,
-        lastActivity: oppDateFormatted,
-        lastActivityDays: 'Today',
-        lpoNumber: convertForm.lpoNumber,
-        lpoDate: convertForm.lpoDate,
-        comments: convertForm.oppComments,
-        status: 'Open'
-      };
+        const newOpp = {
+          id: `opp-${Date.now() + 1}`,
+          code: oppCode,
+          opportunityNumber: oppCode,
+          name: oppTitle,
+          title: oppTitle,
+          customerName: newCustomer?.name || convertForm.customerName,
+          customer: newCustomer?.name || convertForm.customerName,
+          pointOfContact: convertForm.contactName,
+          contactPerson: convertForm.contactName,
+          owner: oppOwner,
+          opportunityOwner: oppOwner,
+          salesRep: oppOwner,
+          ownerAvatarBg: 'bg-[#011635] text-white',
+          leadNumber: convertForm.leadNumberOrigin,
+          source: convertForm.oppSource,
+          sourceName: convertForm.oppSourceName,
+          rating: convertForm.oppRating || 'COLD',
+          stage: convertForm.oppStage || 'Enquiry',
+          probability: Number(convertForm.winProbability) || 10,
+          winProbability: Number(convertForm.winProbability) || 10,
+          classification: 'A - Enterprise',
+          bizType: convertForm.oppBizOpportunity || 'New Business',
+          businessOpportunity: convertForm.oppBizOpportunity || 'New Business',
+          amount: oppAmount,
+          closeDate: convertForm.closeDate || '28-11-2026',
+          oppDate: oppDateFormatted,
+          assignedDate: oppDateFormatted,
+          date: oppDateFormatted,
+          lastActivity: oppDateFormatted,
+          lastActivityDays: 'Today',
+          lpoNumber: convertForm.lpoNumber,
+          lpoDate: convertForm.lpoDate,
+          comments: convertForm.oppComments,
+          status: 'Open'
+        };
 
-      saveOpportunityToApi(newOpp)
-        .then(() => window.dispatchEvent(new Event('alzaydan_sales_sync')))
-        .catch(() => {});
-      if (typeof setOpportunities === 'function') {
-        setOpportunities((prev) => [newOpp, ...(Array.isArray(prev) ? prev : [])]);
-      }
-    }
-
-    // 3. Mark Lead as Converted
-    setLeadList((prev) =>
-      prev.map((l) => {
-        if (l.id === activeLead.id) {
-          const converted = { ...l, status: 'Converted', isConverted: true };
-          saveLeadToApi(converted).catch(() => {});
-          return converted;
+        await saveOpportunityToApi(newOpp);
+        window.dispatchEvent(new Event('alzaydan_sales_sync'));
+        if (typeof setOpportunities === 'function') {
+          setOpportunities((prev) => [newOpp, ...(Array.isArray(prev) ? prev : [])]);
         }
-        return l;
-      })
-    );
+      }
 
-    toast.success(`Lead ${activeLead.leadCode} converted successfully to Customer & Opportunity!`);
-    setViewMode('list');
+      // 3. Mark Lead as Converted in D1
+      const convertedLead = { ...activeLead, status: 'Converted', isConverted: true };
+      await saveLeadToApi(convertedLead);
+      setLeadList((prev) => prev.map((l) => (l.id === activeLead.id ? convertedLead : l)));
+      window.dispatchEvent(new Event('alzaydan_lead_updated'));
+
+      toast.success(`Lead ${activeLead.leadCode} converted & Customer saved to database!`);
+      setViewMode('list');
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } catch (err) {
+      toast.error(err?.message || 'Failed to convert lead in database');
+    } finally {
+      setIsSubmittingLead(false);
+    }
   };
 
   // Handle Single Assign Lead submit (Image 5)
@@ -1613,9 +1673,10 @@ export default function LeadManager({
             <div className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3 sticky bottom-0 bg-white/95 backdrop-blur-xs py-3 z-10 -mx-2 px-2 rounded-b-xl">
               <button
                 type="submit"
-                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
+                disabled={isSubmittingLead}
+                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs"
               >
-                Submit
+                {isSubmittingLead ? 'Saving...' : 'Submit'}
               </button>
               <button
                 type="button"
@@ -3930,10 +3991,11 @@ export default function LeadManager({
             <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
               <button
                 type="submit"
-                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs flex items-center gap-1.5"
+                disabled={isSubmittingLead}
+                className="px-6 py-2 bg-[#011635] hover:bg-[#07244a] disabled:opacity-60 text-white text-xs font-bold rounded-xl transition cursor-pointer shadow-xs flex items-center gap-1.5"
               >
                 <GitBranch className="w-3.5 h-3.5" />
-                <span>Convert</span>
+                <span>{isSubmittingLead ? 'Converting...' : 'Convert'}</span>
               </button>
               <button
                 type="button"
@@ -4558,8 +4620,9 @@ export default function LeadManager({
             </div>
 
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
+                if (isSubmittingLead) return;
                 const cName = newCustomerDraft.name.trim();
                 if (!cName) {
                   toast.error('Customer / Company Name is required');
@@ -4570,52 +4633,35 @@ export default function LeadManager({
                 const em = newCustomerDraft.email.trim() || 'info@client.ae';
                 const loc = newCustomerDraft.location.trim() || 'Dubai, UAE';
 
-                try {
-                  const storedCust = JSON.parse(localStorage.getItem('alzaydan_crm_customers') || '[]');
-                  const newCustObj = {
-                    id: Date.now(),
-                    code: `AZ-CUST-${100 + storedCust.length + 1}`,
-                    date: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
-                    name: cName,
-                    company: cName,
-                    type: 'Customer',
-                    owner: addLeadForm.leadOwner.replace(' (EMPLOYEE)', ''),
-                    ownerAvatarBg: 'bg-[#011635] text-white',
-                    phone: ph,
-                    email: em,
-                    location: loc,
-                    address: loc,
-                    website: '',
-                    primaryContact: contactP,
-                    contactPerson: contactP,
-                    contactPhone: ph,
-                    contactEmail: em,
-                    status: 'Active',
-                    lastEnquiry: new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
-                    openEnquiries: '1 Enquiry',
-                    lastOrder: 'N/A',
-                    outstanding: 'AED 0.00'
-                  };
-                  const updated = [newCustObj, ...storedCust.filter(c => (c.name || '').toLowerCase() !== cName.toLowerCase())];
-                  localStorage.setItem('alzaydan_crm_customers', JSON.stringify(updated));
-                  if (typeof setCustomers === 'function') {
-                    setCustomers(updated);
-                  }
-                  window.dispatchEvent(new Event('alzaydan_customer_updated'));
-                } catch {}
-
-                setAddLeadForm((prev) => ({
-                  ...prev,
+                const newCustObj = buildCustomerRecordFromLead({
                   customerName: cName,
                   contactName: contactP,
+                  phone: ph,
                   email: em,
-                  businessMobile: ph.replace(/^\+971\s*/, ''),
-                  location: loc
-                }));
+                  location: loc,
+                  owner: addLeadForm.leadOwner,
+                  existingCustomers: availableCustomers
+                });
 
-                toast.success(`Customer "${cName}" registered & auto-filled!`);
-                setIsAddCustomerModalOpen(false);
-                setNewCustomerDraft({ name: '', contactPerson: '', phone: '', email: '', location: 'Dubai, UAE' });
+                setIsSubmittingLead(true);
+                try {
+                  await syncCustomerAndContactToD1(newCustObj, contactP, '', addLeadForm.nationality);
+                  setAddLeadForm((prev) => ({
+                    ...prev,
+                    customerName: cName,
+                    contactName: contactP,
+                    email: em,
+                    businessMobile: ph.replace(/^\+971\s*/, ''),
+                    location: loc
+                  }));
+                  toast.success(`Customer "${cName}" saved to database & auto-filled!`);
+                  setIsAddCustomerModalOpen(false);
+                  setNewCustomerDraft({ name: '', contactPerson: '', phone: '', email: '', location: 'Dubai, UAE' });
+                } catch (err) {
+                  toast.error(err?.message || 'Failed to save customer to database');
+                } finally {
+                  setIsSubmittingLead(false);
+                }
               }}
               className="space-y-3.5 text-xs"
             >
@@ -4690,9 +4736,10 @@ export default function LeadManager({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#16477A] text-white hover:bg-[#0d2d4f] shadow-xs cursor-pointer"
+                  disabled={isSubmittingLead}
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#16477A] text-white hover:bg-[#0d2d4f] disabled:opacity-60 shadow-xs cursor-pointer"
                 >
-                  Save & Apply
+                  {isSubmittingLead ? 'Saving...' : 'Save & Apply'}
                 </button>
               </div>
             </form>

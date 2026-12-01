@@ -69,3 +69,63 @@ export function getNextDocumentSequence(items, prefix, startNumber, numberFields
   });
   return `${prefix}${maxNum + 1}`;
 }
+
+/**
+ * Build a normalized Customer record from Lead form / conversion fields without overwriting existing code/ID
+ */
+export function buildCustomerRecordFromLead({
+  customerName,
+  contactName,
+  phone,
+  email,
+  location,
+  website,
+  owner,
+  date,
+  existingCustomers = [],
+  extra = {}
+}) {
+  const resolvedName = String(customerName || contactName || '').trim();
+  if (!resolvedName) return null;
+
+  const list = Array.isArray(existingCustomers) ? existingCustomers : [];
+  const existing = list.find(
+    (c) => String(c?.name || c?.company || '').trim().toLowerCase() === resolvedName.toLowerCase()
+  );
+
+  const todayStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
+  const nextCode = getNextDocumentSequence(list, 'AZ-CUST-', 101, ['code']);
+  const cleanDate = date || todayStr;
+  const cleanLocation = String(location || '').trim() || existing?.location || 'Dubai, UAE';
+  const cleanPhone = String(phone || '').trim() || existing?.phone || '+971 50 123 4567';
+  const cleanEmail = String(email || '').trim() || existing?.email || 'info@client.ae';
+  const cleanContact = String(contactName || '').trim() || existing?.primaryContact || resolvedName;
+
+  return {
+    ...(existing || {}),
+    ...extra,
+    id: existing?.id || `cust-${Date.now()}`,
+    code: existing?.code || nextCode,
+    date: existing?.date || cleanDate,
+    name: resolvedName,
+    company: resolvedName,
+    customerName: resolvedName,
+    type: extra.type || existing?.type || 'Customer',
+    owner: String(owner || existing?.owner || 'Super Admin').replace(' (EMPLOYEE)', ''),
+    ownerAvatarBg: existing?.ownerAvatarBg || 'bg-[#011635] text-white',
+    phone: cleanPhone,
+    email: cleanEmail,
+    location: cleanLocation,
+    address: cleanLocation,
+    website: String(website || existing?.website || '').trim(),
+    primaryContact: cleanContact,
+    contactPerson: cleanContact,
+    contactPhone: cleanPhone,
+    contactEmail: cleanEmail,
+    status: existing?.status || 'Active',
+    lastEnquiry: cleanDate,
+    openEnquiries: existing?.openEnquiries || '1 Enquiry',
+    lastOrder: existing?.lastOrder || 'N/A',
+    outstanding: existing?.outstanding || 'AED 0.00'
+  };
+}

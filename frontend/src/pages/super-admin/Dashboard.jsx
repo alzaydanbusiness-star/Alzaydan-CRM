@@ -18,7 +18,7 @@ import PendingTasks from './overview/PendingTasks';
 import AddEmployeeModal from './overview/AddEmployeeModal';
 import SalesView from './sales/SalesView';
 import CreateSalesModal from './sales/CreateSalesModal';
-import { normalizeOpportunity } from '../../utils/salesUtils';
+import { normalizeOpportunity, buildCustomerRecordFromLead } from '../../utils/salesUtils';
 import TaskManager from './tasks/TaskManager';
 import LeadManager from './leads/LeadManager';
 import CustomerManager from './customers/CustomerManager';
@@ -296,7 +296,7 @@ export default function SuperAdminDashboard({
     ]);
   };
 
-  const handleCreateLeadSubmit = (e) => {
+  const handleCreateLeadSubmit = async (e) => {
     e.preventDefault();
     if (!tempName.trim() || !tempCompany.trim()) return;
 
@@ -311,6 +311,8 @@ export default function SuperAdminDashboard({
     const newLead = {
       id: `lead-${Date.now()}`,
       name: tempName.trim(),
+      contactName: tempName.trim(),
+      customerName: tempCompany.trim(),
       company: tempCompany.trim(),
       status: 'New',
       statusColor: 'bg-blue-50 text-blue-600 border-blue-200',
@@ -321,14 +323,34 @@ export default function SuperAdminDashboard({
       avatarBg: 'bg-emerald-600 text-white'
     };
 
-    setLeads((prev) => [newLead, ...prev]);
-    saveLeadToApi(newLead)
-      .then(() => window.dispatchEvent(new Event('alzaydan_lead_updated')))
-      .catch(() => toast.error('Failed to save lead to database'));
-    toast.success(`Lead for "${newLead.company}" created and saved!`);
-    setTempName('');
-    setTempCompany('');
-    setActiveModal(null);
+    const autoCust = buildCustomerRecordFromLead({
+      customerName: tempCompany.trim(),
+      contactName: tempName.trim(),
+      owner: assignedEmp,
+      existingCustomers: customers
+    });
+
+    try {
+      await Promise.all([
+        saveLeadToApi(newLead),
+        autoCust ? saveCustomerToApi(autoCust) : Promise.resolve()
+      ]);
+      setLeads((prev) => [newLead, ...prev]);
+      if (autoCust) {
+        setCustomers((prev) => [
+          autoCust,
+          ...prev.filter((c) => String(c.id) !== String(autoCust.id) && (c.name || '').toLowerCase() !== autoCust.name.toLowerCase())
+        ]);
+      }
+      window.dispatchEvent(new Event('alzaydan_lead_updated'));
+      window.dispatchEvent(new Event('alzaydan_customer_updated'));
+      toast.success(`Lead & Customer "${newLead.company}" created and saved!`);
+      setTempName('');
+      setTempCompany('');
+      setActiveModal(null);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save lead and customer to database');
+    }
   };
 
   const handleAddCustomerSubmit = (e) => {
