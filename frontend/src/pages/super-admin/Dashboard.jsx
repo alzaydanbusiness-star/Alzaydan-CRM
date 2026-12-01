@@ -401,7 +401,7 @@ export default function SuperAdminDashboard({
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 antialiased font-sans flex">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 antialiased font-sans flex overflow-x-hidden">
       <Toaster position="top-right" richColors />
 
       {/* Left Sidebar (Matching Reference: Crisp White, Blue Active Item) */}

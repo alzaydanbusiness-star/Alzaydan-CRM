@@ -183,19 +183,12 @@ export default function Header({
             <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-xl border border-slate-100 p-4 z-50 text-xs">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-2">
                 <span className="font-bold text-slate-800">Notifications</span>
-                <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                  3 New
+                <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                  Live
                 </span>
               </div>
-              <div className="space-y-2 text-slate-600">
-                <div className="p-2 rounded-lg bg-blue-50/50 border border-blue-100">
-                  <div className="font-bold text-slate-800 text-[11px]">Gulf Logistics Deal Approved</div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">Assigned to Muhammed K.</div>
-                </div>
-                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
-                  <div className="font-bold text-slate-800 text-[11px]">New Lead: Fatima Al Hassan</div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">Al Noor Trading inquired today.</div>
-                </div>
+              <div className="py-4 text-center text-slate-400 text-[11px]">
+                No new notifications.
               </div>
             </div>
           )}
