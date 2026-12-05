@@ -1495,7 +1495,7 @@ export default function CommercialOfferView({
 
                   <div className="py-2 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Attention</span>
-                    <span className="font-semibold text-slate-800">{selectedOfferDetail.attention || 'Mr. shemeem'}</span>
+                    <span className="font-semibold text-slate-800">{selectedOfferDetail.attention || '—'}</span>
                   </div>
 
                   <div className="py-2 flex items-center justify-between">

@@ -342,11 +342,7 @@ export default function SalesOrderView({
   const availableContacts = useMemo(() => {
     const list = [
       'Procurement In-Charge',
-      'Procurement Department',
-      'Mr. shemeem',
-      'Eng. Manaf Tariq',
-      'Rashid Al Nuaimi',
-      'Mustafa Shemin'
+      'Procurement Department'
     ];
 
     const addContact = (name) => {
@@ -1279,7 +1275,7 @@ export default function SalesOrderView({
 
                   <div className="py-2 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Attention</span>
-                    <span className="font-semibold text-slate-800">{selectedOrderDetail.contactPerson || 'Mr. shemeem'}</span>
+                    <span className="font-semibold text-slate-800">{selectedOrderDetail.contactPerson || '—'}</span>
                   </div>
 
                   <div className="py-2 flex items-center justify-between">
