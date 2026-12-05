@@ -70,12 +70,6 @@ export default function CommercialOfferView({
   const [viewMode, setViewMode] = useState('list');
   const [isSubmittingQuot, setIsSubmittingQuot] = useState(false);
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
-  if (resetKey !== prevResetKey) {
-    setPrevResetKey(resetKey);
-    setViewMode('list');
-    setSelectedOfferDetail(null);
-    setEditingQuotationId(null);
-  }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
     onViewModeChange?.(viewMode);
@@ -119,6 +113,14 @@ export default function CommercialOfferView({
   const [selectedOfferDetail, setSelectedOfferDetail] = useState(null);
   const [activeActionId, setActiveActionId] = useState(null);
   const [editingQuotationId, setEditingQuotationId] = useState(null);
+  // Reset to the list when the Sales tab is clicked again. This must come after
+  // the useState hooks it calls, or the page crashes ("Cannot access ... before initialization").
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedOfferDetail(null);
+    setEditingQuotationId(null);
+  }
 
   // Close actions dropdown on outside click
   useEffect(() => {

@@ -57,12 +57,6 @@ export default function TaxInvoiceView({
   const [viewMode, setViewMode] = useState('list');
   const [isSubmittingInvoice, setIsSubmittingInvoice] = useState(false);
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
-  if (resetKey !== prevResetKey) {
-    setPrevResetKey(resetKey);
-    setViewMode('list');
-    setSelectedInvoiceDetail(null);
-    setEditingInvoiceId(null);
-  }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
     onViewModeChange?.(viewMode);
@@ -93,6 +87,14 @@ export default function TaxInvoiceView({
   const [pdfPreviewModal, setPdfPreviewModal] = useState({ isOpen: false, data: null });
   const [activeActionId, setActiveActionId] = useState(null);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
+  // Reset to the list when the Sales tab is clicked again. This must come after
+  // the useState hooks it calls, or the page crashes ("Cannot access ... before initialization").
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedInvoiceDetail(null);
+    setEditingInvoiceId(null);
+  }
 
   const handleOpenPdfPreview = (invoice) => {
     if (!invoice) return;

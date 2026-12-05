@@ -58,12 +58,6 @@ export default function SalesOrderView({
   const [viewMode, setViewMode] = useState('list');
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
-  if (resetKey !== prevResetKey) {
-    setPrevResetKey(resetKey);
-    setViewMode('list');
-    setSelectedOrderDetail(null);
-    setEditingOrderId(null);
-  }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
     onViewModeChange?.(viewMode);
@@ -115,6 +109,14 @@ export default function SalesOrderView({
   const [selectedOrderDetail, setSelectedOrderDetail] = useState(null);
   const [activeActionId, setActiveActionId] = useState(null);
   const [editingOrderId, setEditingOrderId] = useState(null);
+  // Reset to the list when the Sales tab is clicked again. This must come after
+  // the useState hooks it calls, or the page crashes ("Cannot access ... before initialization").
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedOrderDetail(null);
+    setEditingOrderId(null);
+  }
   const [pdfPreviewModal, setPdfPreviewModal] = useState({ isOpen: false, data: null });
 
   const handleOpenPdfPreview = (order) => {

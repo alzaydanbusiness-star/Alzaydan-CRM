@@ -66,12 +66,6 @@ export default function ReceiptView({
   // Mode: 'list' (Receipt Table Registry) | 'create' (Add/Edit Form) | 'view' (Full-Page Document View)
   const [viewMode, setViewMode] = useState('list');
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
-  if (resetKey !== prevResetKey) {
-    setPrevResetKey(resetKey);
-    setViewMode('list');
-    setSelectedReceiptDetail(null);
-    setEditingReceiptId(null);
-  }
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
     onViewModeChange?.(viewMode);
@@ -91,6 +85,14 @@ export default function ReceiptView({
   const [selectedReceiptDetail, setSelectedReceiptDetail] = useState(null);
   const [activeActionId, setActiveActionId] = useState(null);
   const [editingReceiptId, setEditingReceiptId] = useState(null);
+  // Reset to the list when the Sales tab is clicked again. This must come after
+  // the useState hooks it calls, or the page crashes ("Cannot access ... before initialization").
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    setViewMode('list');
+    setSelectedReceiptDetail(null);
+    setEditingReceiptId(null);
+  }
   const [isSubmittingReceipt, setIsSubmittingReceipt] = useState(false);
   const [pdfPreviewModal, setPdfPreviewModal] = useState({ isOpen: false, data: null });
 
