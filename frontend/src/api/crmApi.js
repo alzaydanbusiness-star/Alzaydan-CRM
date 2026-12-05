@@ -292,3 +292,17 @@ export async function checkBackendHealth() {
     return false;
   }
 }
+
+// ==============================================================
+// SYSTEM SETTINGS API
+// ==============================================================
+export async function fetchSettingsFromApi() {
+  return await apiFetch('/api/settings');
+}
+
+export async function saveSettingsToApi(settings, updatedBy) {
+  return await apiFetch('/api/settings', {
+    method: 'PUT',
+    body: JSON.stringify({ settings, updatedBy })
+  });
+}

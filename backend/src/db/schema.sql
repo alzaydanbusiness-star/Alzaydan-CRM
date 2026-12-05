@@ -207,3 +207,11 @@ CREATE TABLE IF NOT EXISTS tasks (
   data_json TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 14. SYSTEM SETTINGS (single JSON document, id = 'global')
+CREATE TABLE IF NOT EXISTS app_settings (
+  id TEXT PRIMARY KEY,
+  data_json TEXT NOT NULL,
+  updated_by TEXT,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
