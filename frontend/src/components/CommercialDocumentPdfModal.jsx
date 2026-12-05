@@ -194,6 +194,7 @@ export default function CommercialDocumentPdfModal({
   // Known placeholder values are ignored, and empty fields are hidden on the PDF.
   const customerName = cleanField(data.customer || data.customerName) || '—';
   const customerLocation = cleanField(data.customerAddress || data.location || data.address || data.paymentLocation);
+  const customerTrn = cleanField(data.customerTrn || data.trn);
   const contactPerson = cleanField(data.attention || data.contactPerson || data.primaryContact || data.pointOfContact);
   const contactMobile = cleanField(data.mobile || data.contactMobile || data.businessMobile || data.contactPhone || data.phone);
   const refNumber = data.referenceNumber || data.opportunityOrder || data.orderNo || data.quotationNumber || '—';
@@ -431,6 +432,12 @@ export default function CommercialDocumentPdfModal({
                 {customerLocation && (
                   <div className="text-[11px] text-slate-600 mt-0.5">
                     {customerLocation}
+                  </div>
+                )}
+                {customerTrn && (
+                  <div className="text-[11px] text-slate-700 mt-0.5">
+                    <span className="text-slate-500 font-medium">TRN : </span>
+                    <span className="font-mono text-slate-900">{customerTrn}</span>
                   </div>
                 )}
                 {contactPerson && (
