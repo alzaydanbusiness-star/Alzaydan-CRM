@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Building2,
   DollarSign,
@@ -14,137 +14,111 @@ import {
   Sliders
 } from 'lucide-react';
 import { toast } from 'sonner';
+import {
+  getCachedSettings,
+  loadSettings,
+  mergeWithDefaults,
+  saveSettings,
+  validateSettings
+} from '../../../utils/systemSettings';
+
+// D1 returns 'YYYY-MM-DD HH:MM:SS' in UTC; the browser returns ISO strings.
+function formatSavedTime(value) {
+  const text = String(value);
+  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(text) ? text : `${text.replace(' ', 'T')}Z`;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? text : date.toLocaleString();
+}
 
 export default function SettingsView() {
   const [activeSection, setActiveSection] = useState('all'); // 'all' | 'general' | 'fiscal' | 'rbac' | 'security'
 
-  // General Settings State
-  const [generalForm, setGeneralForm] = useState({
-    companyName: 'Al Zaydan International FZE',
-    tradeLicense: 'FZE-DXB-883921-2026',
-    trnNumber: '100234567800003',
-    industry: 'Commercial Air Conditioning & Industrial Cooling Systems',
-    chamberNo: '349120',
-    address: 'Business Center 4, Level 5, JAFZA One, Jebel Ali Free Zone, Dubai, UAE',
-    email: 'info@alzaydan.ae',
-    phone: '+971 4 881 9900',
-    website: 'https://www.alzaydan.ae',
-    workingHours: 'Mon - Sat: 08:00 AM - 06:00 PM (GST)'
-  });
-
-  // Fiscal Currency & Tax State
-  const [fiscalForm, setFiscalForm] = useState({
-    baseCurrency: 'AED (United Arab Emirates Dirham)',
-    vatRate: '5.0',
-    usdRate: '3.6725',
-    sarRate: '0.9790',
-    eurRate: '3.9850',
-    gbpRate: '4.6520',
-    decimalPlaces: '2 Decimals (0.00)',
-    autoCalculateVat: true,
-    oppPrefix: 'OPP-2026-',
-    coPrefix: 'CO-2026-',
-    soPrefix: 'SO-2026-',
-    invPrefix: 'INV-2026-',
-    recPrefix: 'REC-2026-',
-    dnPrefix: 'DN-2026-'
-  });
-
-  // Roles & Permissions State
+  const [initial] = useState(() => getCachedSettings());
+  const [generalForm, setGeneralForm] = useState(initial.general);
+  const [fiscalForm, setFiscalForm] = useState(initial.fiscal);
   const [selectedRole, setSelectedRole] = useState('Super Admin');
-  const [permissions, setPermissions] = useState({
-    'Super Admin': {
-      dashboardView: true,
-      dashboardExport: true,
-      tasksManage: true,
-      leadsManage: true,
-      leadsExport: true,
-      customersManage: true,
-      customersCredit: true,
-      salesCreate: true,
-      salesApprove: true,
-      salesDiscount: true,
-      invoicesIssue: true,
-      receiptsAccept: true,
-      deliveryDispatch: true,
-      reportsRun: true,
-      reportsCustomize: true,
-      settingsModify: true
-    },
-    'Sales Manager': {
-      dashboardView: true,
-      dashboardExport: true,
-      tasksManage: true,
-      leadsManage: true,
-      leadsExport: true,
-      customersManage: true,
-      customersCredit: true,
-      salesCreate: true,
-      salesApprove: true,
-      salesDiscount: true,
-      invoicesIssue: true,
-      receiptsAccept: true,
-      deliveryDispatch: true,
-      reportsRun: true,
-      reportsCustomize: true,
-      settingsModify: false
-    },
-    'Team Lead': {
-      dashboardView: true,
-      dashboardExport: false,
-      tasksManage: true,
-      leadsManage: true,
-      leadsExport: false,
-      customersManage: true,
-      customersCredit: false,
-      salesCreate: true,
-      salesApprove: false,
-      salesDiscount: false,
-      invoicesIssue: true,
-      receiptsAccept: true,
-      deliveryDispatch: true,
-      reportsRun: true,
-      reportsCustomize: false,
-      settingsModify: false
-    },
-    'Sales Executive': {
-      dashboardView: true,
-      dashboardExport: false,
-      tasksManage: true,
-      leadsManage: true,
-      leadsExport: false,
-      customersManage: true,
-      customersCredit: false,
-      salesCreate: true,
-      salesApprove: false,
-      salesDiscount: false,
-      invoicesIssue: false,
-      receiptsAccept: true,
-      deliveryDispatch: false,
-      reportsRun: false,
-      reportsCustomize: false,
-      settingsModify: false
-    }
-  });
+  const [permissions, setPermissions] = useState(initial.permissions);
+  const [securityForm, setSecurityForm] = useState(initial.security);
 
-  // Security & Notifications State
-  const [securityForm, setSecurityForm] = useState({
-    sessionTimeout: '30 Minutes',
-    twoFactorAuth: true,
-    whatsappAlerts: true,
-    emailAlerts: true,
-    highValueLeadNotification: true,
-    overduePaymentAlert: true,
-    deliveryConfirmNotification: true
-  });
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [lastSaved, setLastSaved] = useState(null);
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(initial));
 
-  const handleSaveAll = (e) => {
+  const currentSettings = { general: generalForm, fiscal: fiscalForm, permissions, security: securityForm };
+  const isDirty = JSON.stringify(currentSettings) !== savedSnapshot;
+
+  const applySettings = (next) => {
+    setGeneralForm(next.general);
+    setFiscalForm(next.fiscal);
+    setPermissions(next.permissions);
+    setSecurityForm(next.security);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    loadSettings().then(({ settings, source, updatedAt }) => {
+      if (cancelled) return;
+      applySettings(settings);
+      setSavedSnapshot(JSON.stringify(settings));
+      setLastSaved(updatedAt);
+      setIsLoading(false);
+      if (source === 'local') {
+        toast.warning('Could not reach the server. Showing settings saved on this browser.');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isDirty) return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [isDirty]);
+
+  const handleSaveAll = async (e) => {
     if (e) e.preventDefault();
-    toast.success('System settings saved successfully!');
+    if (isSaving) return;
+    const errors = validateSettings(currentSettings);
+    if (errors.length) {
+      toast.error(errors[0], { description: errors.length > 1 ? `${errors.length - 1} more issue(s) to fix` : undefined });
+      return;
+    }
+    setIsSaving(true);
+    let updatedBy = null;
+    try {
+      const u = JSON.parse(localStorage.getItem('alzaydan_current_user') || 'null');
+      updatedBy = u?.email || u?.name || null;
+    } catch {
+      updatedBy = null;
+    }
+    const { savedToServer, error } = await saveSettings(currentSettings, updatedBy);
+    setIsSaving(false);
+    setSavedSnapshot(JSON.stringify(mergeWithDefaults(currentSettings)));
+    if (savedToServer) {
+      setLastSaved(new Date().toISOString());
+      toast.success('Settings saved');
+    } else {
+      toast.warning('Saved on this browser only', {
+        description: `The server did not accept the save (${error}). Try again once the backend is updated.`
+      });
+    }
   };
 
   const handleResetDefaults = () => {
-    toast.info('Settings reset to system default parameters');
+    applySettings(mergeWithDefaults(null));
+    toast.info('Default values restored. Press Save All to keep them.');
+  };
+
+  const handleDiscardChanges = () => {
+    applySettings(mergeWithDefaults(JSON.parse(savedSnapshot)));
+    toast.info('Unsaved changes discarded');
   };
 
   const togglePermission = (permKey) => {
@@ -177,23 +151,47 @@ export default function SettingsView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-[11px] text-slate-500">
+            {isLoading
+              ? 'Loading saved settings...'
+              : isDirty
+                ? <span className="font-semibold text-amber-600">Unsaved changes</span>
+                : lastSaved
+                  ? `Last saved ${formatSavedTime(lastSaved)}`
+                  : 'All changes saved'}
+          </span>
+
+          {isDirty && (
+            <button
+              type="button"
+              onClick={handleDiscardChanges}
+              disabled={isSaving}
+              className="px-3.5 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Discard
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleResetDefaults}
-            className="px-3.5 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
+            disabled={isSaving}
+            title="Fill every field with the original default values (not saved until you press Save All)"
+            className="px-3.5 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
           >
             <RotateCw className="w-3.5 h-3.5 text-slate-400" />
-            <span>Reset</span>
+            <span>Reset to defaults</span>
           </button>
 
           <button
             type="button"
             onClick={handleSaveAll}
-            className="px-4 py-2 bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold uppercase tracking-wider rounded-lg flex items-center gap-1.5 shadow-xs hover:shadow-sm transition-all cursor-pointer"
+            disabled={isSaving || isLoading}
+            className="px-4 py-2 bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold uppercase tracking-wider rounded-lg flex items-center gap-1.5 shadow-xs hover:shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <Save className="w-4 h-4" />
-            <span>Save All</span>
+            <span>{isSaving ? 'Saving...' : 'Save All'}</span>
           </button>
         </div>
       </div>
@@ -358,12 +356,29 @@ export default function SettingsView() {
             {/* Base Currency */}
             <div className="space-y-1">
               <label className="font-semibold text-slate-700">Primary Commercial Currency</label>
-              <input
-                type="text"
+              <select
                 value={fiscalForm.baseCurrency}
-                readOnly
-                className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 cursor-not-allowed"
-              />
+                onChange={(e) => setFiscalForm({ ...fiscalForm, baseCurrency: e.target.value })}
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-hidden focus:border-blue-500"
+              >
+                {[
+                  'AED (United Arab Emirates Dirham)',
+                  'USD (United States Dollar)',
+                  'SAR (Saudi Riyal)',
+                  'EUR (Euro)',
+                  'GBP (British Pound)'
+                ]
+                  .concat(
+                    ['AED (United Arab Emirates Dirham)', 'USD (United States Dollar)', 'SAR (Saudi Riyal)', 'EUR (Euro)', 'GBP (British Pound)'].includes(fiscalForm.baseCurrency)
+                      ? []
+                      : [fiscalForm.baseCurrency]
+                  )
+                  .map((cur) => (
+                    <option key={cur} value={cur}>
+                      {cur}
+                    </option>
+                  ))}
+              </select>
             </div>
 
             {/* VAT Rate */}
@@ -375,6 +390,7 @@ export default function SettingsView() {
               <div className="relative flex items-center">
                 <input
                   type="text"
+                  inputMode="decimal"
                   value={fiscalForm.vatRate}
                   onChange={(e) => setFiscalForm({ ...fiscalForm, vatRate: e.target.value })}
                   className="w-full h-9 px-3 pr-7 bg-white border border-slate-200 rounded-lg text-xs font-bold text-emerald-700 focus:outline-hidden focus:border-blue-500"
@@ -388,6 +404,7 @@ export default function SettingsView() {
               <label className="font-semibold text-slate-700">USD Peg (1 USD to AED)</label>
               <input
                 type="text"
+                inputMode="decimal"
                 value={fiscalForm.usdRate}
                 onChange={(e) => setFiscalForm({ ...fiscalForm, usdRate: e.target.value })}
                 className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-800 focus:outline-hidden focus:border-blue-500"
@@ -399,6 +416,7 @@ export default function SettingsView() {
               <label className="font-semibold text-slate-700">SAR Peg (1 SAR to AED)</label>
               <input
                 type="text"
+                inputMode="decimal"
                 value={fiscalForm.sarRate}
                 onChange={(e) => setFiscalForm({ ...fiscalForm, sarRate: e.target.value })}
                 className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-800 focus:outline-hidden focus:border-blue-500"
@@ -418,7 +436,7 @@ export default function SettingsView() {
                   type="text"
                   value={fiscalForm.oppPrefix}
                   onChange={(e) => setFiscalForm({ ...fiscalForm, oppPrefix: e.target.value })}
-                  className="w-full h-8 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-blue-600"
+                  className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-blue-500 text-xs font-mono font-bold text-blue-600"
                 />
               </div>
 
@@ -428,7 +446,7 @@ export default function SettingsView() {
                   type="text"
                   value={fiscalForm.coPrefix}
                   onChange={(e) => setFiscalForm({ ...fiscalForm, coPrefix: e.target.value })}
-                  className="w-full h-8 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-amber-600"
+                  className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-blue-500 text-xs font-mono font-bold text-amber-600"
                 />
               </div>
 
@@ -438,7 +456,7 @@ export default function SettingsView() {
                   type="text"
                   value={fiscalForm.soPrefix}
                   onChange={(e) => setFiscalForm({ ...fiscalForm, soPrefix: e.target.value })}
-                  className="w-full h-8 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-purple-600"
+                  className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-blue-500 text-xs font-mono font-bold text-purple-600"
                 />
               </div>
 
@@ -448,7 +466,7 @@ export default function SettingsView() {
                   type="text"
                   value={fiscalForm.invPrefix}
                   onChange={(e) => setFiscalForm({ ...fiscalForm, invPrefix: e.target.value })}
-                  className="w-full h-8 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-blue-700"
+                  className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-blue-500 text-xs font-mono font-bold text-blue-700"
                 />
               </div>
 
@@ -458,7 +476,7 @@ export default function SettingsView() {
                   type="text"
                   value={fiscalForm.recPrefix}
                   onChange={(e) => setFiscalForm({ ...fiscalForm, recPrefix: e.target.value })}
-                  className="w-full h-8 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-emerald-600"
+                  className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-blue-500 text-xs font-mono font-bold text-emerald-600"
                 />
               </div>
 
@@ -468,7 +486,7 @@ export default function SettingsView() {
                   type="text"
                   value={fiscalForm.dnPrefix}
                   onChange={(e) => setFiscalForm({ ...fiscalForm, dnPrefix: e.target.value })}
-                  className="w-full h-8 px-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-teal-600"
+                  className="w-full h-8 px-2 bg-white border border-slate-200 rounded-lg focus:outline-hidden focus:border-blue-500 text-xs font-mono font-bold text-teal-600"
                 />
               </div>
             </div>

@@ -227,6 +227,12 @@ const SCHEMA_STATEMENTS = [
     status TEXT DEFAULT 'Pending',
     data_json TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    id TEXT PRIMARY KEY,
+    data_json TEXT NOT NULL,
+    updated_by TEXT,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`
 ];
 
@@ -1393,6 +1399,61 @@ app.delete('/api/contacts/:id', async (c) => {
     return c.json({ success: true });
   } catch (err) {
     return c.json({ error: err.message }, 500);
+  }
+});
+
+// ==============================================================
+// SYSTEM SETTINGS (company profile, fiscal, RBAC, notifications)
+// Stored as one JSON document under id 'global'.
+// ==============================================================
+const SETTINGS_SECTIONS = ['general', 'fiscal', 'permissions', 'security'];
+
+app.get('/api/settings', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const row = await c.env.DB.prepare(
+      'SELECT data_json, updated_by, updated_at FROM app_settings WHERE id = ?'
+    ).bind('global').first();
+    if (!row) return c.json({ success: true, settings: null });
+    let settings = null;
+    try { settings = JSON.parse(row.data_json); } catch { settings = null; }
+    return c.json({ success: true, settings, updatedBy: row.updated_by, updatedAt: row.updated_at });
+  } catch (err) {
+    return c.json({ success: false, error: err.message }, 500);
+  }
+});
+
+app.put('/api/settings', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const body = await c.req.json().catch(() => null);
+    const incoming = body?.settings;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+      return c.json({ success: false, error: 'settings object is required' }, 400);
+    }
+    const settings = {};
+    for (const key of SETTINGS_SECTIONS) {
+      const section = incoming[key];
+      if (section && typeof section === 'object' && !Array.isArray(section)) settings[key] = section;
+    }
+    const vat = parseFloat(settings.fiscal?.vatRate);
+    if (settings.fiscal && (!Number.isFinite(vat) || vat < 0 || vat > 100)) {
+      return c.json({ success: false, error: 'VAT rate must be a number between 0 and 100' }, 400);
+    }
+    const json = JSON.stringify(settings);
+    if (json.length > 100000) {
+      return c.json({ success: false, error: 'settings payload too large' }, 413);
+    }
+    const updatedBy = typeof body.updatedBy === 'string' ? body.updatedBy.slice(0, 200) : null;
+    await c.env.DB.prepare(
+      `INSERT INTO app_settings (id, data_json, updated_by, updated_at)
+       VALUES ('global', ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(id) DO UPDATE SET data_json = excluded.data_json,
+         updated_by = excluded.updated_by, updated_at = CURRENT_TIMESTAMP`
+    ).bind(json, updatedBy).run();
+    return c.json({ success: true, settings });
+  } catch (err) {
+    return c.json({ success: false, error: err.message }, 500);
   }
 });
 
