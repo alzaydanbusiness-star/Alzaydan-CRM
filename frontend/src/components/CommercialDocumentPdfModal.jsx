@@ -193,7 +193,21 @@ export default function CommercialDocumentPdfModal({
   // Customer details: only real values entered on the document / customer record.
   // Known placeholder values are ignored, and empty fields are hidden on the PDF.
   const customerName = cleanField(data.customer || data.customerName) || '—';
-  const customerLocation = cleanField(data.customerAddress || data.location || data.address || data.paymentLocation);
+  const customerLocation = cleanField(
+    data.customerAddress || data.location || data.address || (isInvoice ? '' : data.paymentLocation)
+  );
+  const customerCity = cleanField(data.customerLocation);
+  const customerEmail = cleanField(data.customerEmail);
+  const customFields = (Array.isArray(data.customFields) ? data.customFields : []).filter(
+    (f) => cleanField(f?.label) && cleanField(f?.value)
+  );
+  const dueDate = cleanField(data.invoiceDueDate || (isInvoice ? data.nextFollowup : ''));
+  const lpoNumber = cleanField(data.lpoNumber);
+  const lpoDate = cleanField(data.lpoDate);
+  const invoiceType = cleanField(data.invoiceType);
+  const notes = cleanField(data.description);
+  const discountLabel =
+    data.discountType === '%' && toAmount(data.discountValue) > 0 ? `Discount (${toAmount(data.discountValue)}%)` : 'Discount';
   const customerTrn = cleanField(data.customerTrn || data.trn);
   const contactPerson = cleanField(data.attention || data.contactPerson || data.primaryContact || data.pointOfContact);
   const contactMobile = cleanField(data.mobile || data.contactMobile || data.businessMobile || data.contactPhone || data.phone);
@@ -434,6 +448,11 @@ export default function CommercialDocumentPdfModal({
                     {customerLocation}
                   </div>
                 )}
+                {customerCity && !String(customerLocation || '').toLowerCase().includes(customerCity.toLowerCase()) && (
+                  <div className="text-[11px] text-slate-600 mt-0.5">
+                    {customerCity}, UAE
+                  </div>
+                )}
                 {customerTrn && (
                   <div className="text-[11px] text-slate-700 mt-0.5">
                     <span className="text-slate-500 font-medium">TRN : </span>
@@ -452,12 +471,18 @@ export default function CommercialDocumentPdfModal({
                     <span className="font-mono text-slate-900">{contactMobile}</span>
                   </div>
                 )}
-                {isInvoice && paymentLocation && (
+                {customerEmail && (
                   <div className="text-[11px] text-slate-700 mt-0.5">
-                    <span className="text-slate-500 font-medium">Payment Place : </span>
-                    <span className="text-slate-900 font-medium">{paymentLocation}</span>
+                    <span className="text-slate-500 font-medium">Email : </span>
+                    <span className="text-slate-900">{customerEmail}</span>
                   </div>
                 )}
+                {customFields.map((f, i) => (
+                  <div key={`cf-${i}`} className="text-[11px] text-slate-700 mt-0.5">
+                    <span className="text-slate-500 font-medium">{cleanField(f.label)} : </span>
+                    <span className="text-slate-900">{cleanField(f.value)}</span>
+                  </div>
+                ))}
               </div>
 
               {/* Right Column: Document Details */}
@@ -474,10 +499,40 @@ export default function CommercialDocumentPdfModal({
                     <span className="w-28 text-slate-500 font-medium">{isInvoice ? 'Invoice Date :' : 'Date :'}</span>
                     <span className="font-bold text-slate-900">{docDate}</span>
                   </div>
+                  {dueDate && (
+                    <div className="flex">
+                      <span className="w-28 text-slate-500 font-medium">Due Date :</span>
+                      <span className="font-bold text-slate-900">{dueDate}</span>
+                    </div>
+                  )}
+                  {isInvoice && paymentLocation && (
+                    <div className="flex">
+                      <span className="w-28 text-slate-500 font-medium">Place of Supply :</span>
+                      <span className="font-bold text-slate-900">{paymentLocation}</span>
+                    </div>
+                  )}
+                  {isInvoice && invoiceType && (
+                    <div className="flex">
+                      <span className="w-28 text-slate-500 font-medium">Invoice Type :</span>
+                      <span className="font-bold text-slate-900">{invoiceType}</span>
+                    </div>
+                  )}
                   {refNumber && refNumber !== '—' && (
                     <div className="flex">
                       <span className="w-28 text-slate-500 font-medium">{isInvoice ? 'Ref / Order :' : 'Ref Order :'}</span>
                       <span className="font-bold font-mono text-blue-700">{refNumber}</span>
+                    </div>
+                  )}
+                  {lpoNumber && (
+                    <div className="flex">
+                      <span className="w-28 text-slate-500 font-medium">LPO No :</span>
+                      <span className="font-bold font-mono text-slate-900">{lpoNumber}</span>
+                    </div>
+                  )}
+                  {lpoDate && (
+                    <div className="flex">
+                      <span className="w-28 text-slate-500 font-medium">LPO Date :</span>
+                      <span className="font-bold text-slate-900">{lpoDate}</span>
                     </div>
                   )}
                   {isInvoice && (
@@ -614,6 +669,11 @@ export default function CommercialDocumentPdfModal({
                           )}
                         </div>
                       </div>
+                    ) : isInvoice && notes && Array.isArray(data.products) && data.products.length > 0 ? (
+                      <div className="text-[10.5px] text-slate-700 leading-relaxed">
+                        <div className="font-bold text-slate-800 uppercase tracking-wider mb-1">Notes</div>
+                        <div className="whitespace-pre-line">{notes}</div>
+                      </div>
                     ) : (
                       <div className="text-[10px] text-slate-400 italic">
                         Commercial goods supplied and verified as per approved order specification.
@@ -631,7 +691,7 @@ export default function CommercialDocumentPdfModal({
                     </div>
                     {disc > 0 && (
                       <div className="flex justify-between py-2 px-4 text-emerald-600">
-                        <span className="font-bold">Discount</span>
+                        <span className="font-bold">{discountLabel}</span>
                         <span className="font-mono font-bold">
                           - {disc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>

@@ -207,6 +207,15 @@ export function getUserSelectOptions() {
 /**
  * Get the currently logged-in user from active session (returns null if unauthenticated)
  */
+/**
+ * Name of the person who is logged in, used as Owner / Created By / Prepared By
+ * on new sales documents. Falls back to 'Super Admin' if no session is found.
+ */
+export function getCurrentUserName() {
+  const u = getLoggedInUser();
+  return String(u?.name || u?.displayName || '').trim() || 'Super Admin';
+}
+
 export function getLoggedInUser() {
   try {
     const raw = localStorage.getItem('alzaydan_current_user');

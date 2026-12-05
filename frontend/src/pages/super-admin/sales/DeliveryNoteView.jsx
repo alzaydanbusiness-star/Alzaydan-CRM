@@ -15,7 +15,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 
 export default function DeliveryNoteView({
   employees = [],
@@ -50,7 +50,7 @@ export default function DeliveryNoteView({
     return stored;
   }, [employees]);
 
-  const defaultOwner = availableUsers[0]?.name || 'Super Admin';
+  const defaultOwner = getCurrentUserName();
 
   const ownerOptions = useMemo(() => {
     const names = [];
@@ -137,7 +137,7 @@ export default function DeliveryNoteView({
 
     const newNote = {
       id: Date.now(),
-      owner: addNoteForm.owner || 'shemin',
+      owner: addNoteForm.owner || defaultOwner,
       number: addNoteForm.deliveryNumber.trim() || `CTDN#${1094 + deliveryNotes.length}`,
       date: addNoteForm.date || '16-11-2026',
       customer: addNoteForm.receivedBy || (customers[0]?.name || 'Commercial Client'),

@@ -19,7 +19,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import TaxInvoiceForm from './TaxInvoiceForm';
 import { computeInvoiceTotals, fmtAED, todayPlusDays, UAE_LOCATIONS } from '../../../utils/taxInvoiceUtils';
@@ -183,7 +183,7 @@ export default function TaxInvoiceView({
     return stored;
   }, [employees]);
 
-  const defaultOwner = availableUsers[0]?.name || 'MUHAMMED RISWAN';
+  const defaultOwner = getCurrentUserName();
 
   const ownerOptions = useMemo(() => {
     const names = [];

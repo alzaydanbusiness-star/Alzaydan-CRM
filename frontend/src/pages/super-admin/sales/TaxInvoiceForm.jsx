@@ -416,7 +416,7 @@ export default function TaxInvoiceForm({
                   <label className={labelCls}>Location</label>
                   <select
                     value={form.customerLocation || ''}
-                    onChange={(e) => update({ customerLocation: e.target.value })}
+                    onChange={(e) => update({ customerLocation: e.target.value, ...(e.target.value ? { paymentLocation: e.target.value } : {}) })}
                     className={`${inputCls} cursor-pointer`}
                   >
                     <option value="">Select</option>
