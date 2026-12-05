@@ -30,7 +30,7 @@ import {
 import { toast } from 'sonner';
 import { getStoredUsers, compressImageDataUrl } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
-import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
+import CommercialDocumentPdfModal, { numberToAEDWords, computeDocumentFinancials, cleanField } from '../../../components/CommercialDocumentPdfModal';
 import {
   MobileFilterCard,
   MobileListHeader,
@@ -46,7 +46,8 @@ import {
   fetchOpportunitiesFromApi,
   fetchQuotationsFromApi,
   fetchOrdersFromApi,
-  fetchCustomersFromApi
+  fetchCustomersFromApi,
+  fetchContactsFromApi
 } from '../../../api/crmApi';
 
 export default function TaxInvoiceView({
@@ -103,7 +104,27 @@ export default function TaxInvoiceView({
 
   const handleOpenPdfPreview = (invoice) => {
     if (!invoice) return;
-    setPdfPreviewModal({ isOpen: true, data: invoice });
+    // Fill Bill To details from the real customer record / its primary contact
+    // when the invoice itself does not carry them. Nothing is invented.
+    const custKey = String(invoice.customer || invoice.customerName || '').trim().toLowerCase();
+    const custRec = custKey
+      ? (apiCustomers || []).find((c) => String(c.name || c.customerName || c.company || '').trim().toLowerCase() === custKey)
+      : null;
+    const custContacts = custKey
+      ? (apiContacts || []).filter((ct) => String(ct.customerName || '').trim().toLowerCase() === custKey)
+      : [];
+    const primaryContact = custContacts.find((ct) => ct.isPrimary) || custContacts[0] || null;
+    const savedAttention = cleanField(invoice.attention);
+    const attention = savedAttention || cleanField(primaryContact?.name) || cleanField(custRec?.primaryContact) || '';
+    const contactFromInvoice = savedAttention
+      ? custContacts.find((ct) => String(ct.name || '').trim().toLowerCase() === savedAttention.toLowerCase())
+      : primaryContact;
+    const mobile = cleanField(invoice.mobile) || cleanField(contactFromInvoice?.mobile) || cleanField(custRec?.contactPhone) || cleanField(custRec?.phone) || '';
+    const customerAddress = invoice.customerAddress || custRec?.address || custRec?.location || '';
+    setPdfPreviewModal({
+      isOpen: true,
+      data: { ...invoice, attention, mobile, customerAddress, trn: invoice.trn || custRec?.trn || '' }
+    });
   };
   const handleClosePdfPreview = () => setPdfPreviewModal({ isOpen: false, data: null });
 
@@ -123,26 +144,25 @@ export default function TaxInvoiceView({
     if (selectedInvoiceDetail.products && selectedInvoiceDetail.products.length > 0) {
       return selectedInvoiceDetail.products;
     }
-    const rawAmt = parseFloat(selectedInvoiceDetail.rawAmount) || 2000;
+    const { gross } = computeDocumentFinancials(selectedInvoiceDetail);
     return [
       {
         id: 1,
-        itemName: selectedInvoiceDetail.description || 'tap',
-        itemCode: 'nsbdjhd454',
-        brand: 'll',
+        itemName: selectedInvoiceDetail.description || 'Commercial Supply',
+        itemCode: '',
+        brand: '',
         quantity: 1,
-        price: rawAmt,
-        total: rawAmt
+        price: gross,
+        total: gross
       }
     ];
   }, [selectedInvoiceDetail]);
 
   const invoiceProductsCalculated = useMemo(() => {
-    const sub = currentInvoiceProducts.reduce((acc, p) => acc + (parseFloat(p.total ?? (p.quantity * p.price || 0)) || 0), 0);
-    const vat = sub * 0.05;
-    const tot = sub + vat;
-    return { sub, vat, tot };
-  }, [currentInvoiceProducts]);
+    if (!selectedInvoiceDetail) return { sub: 0, vat: 0, tot: 0 };
+    const f = computeDocumentFinancials(selectedInvoiceDetail);
+    return { sub: f.netAmt, vat: f.vatAmt, tot: f.totalAmt };
+  }, [selectedInvoiceDetail]);
 
   // Close actions dropdown on outside click
   useEffect(() => {
@@ -185,12 +205,14 @@ export default function TaxInvoiceView({
   const [apiQuotations, setApiQuotations] = useState(() => (Array.isArray(quotations) ? quotations : []));
   const [apiOrders, setApiOrders] = useState(() => (Array.isArray(orders) ? orders : []));
   const [apiCustomers, setApiCustomers] = useState(() => (Array.isArray(customers) ? customers : []));
+  const [apiContacts, setApiContacts] = useState([]);
 
   useEffect(() => {
     fetchOpportunitiesFromApi().then((d) => Array.isArray(d) && setApiOpportunities(d)).catch(() => {});
     fetchQuotationsFromApi().then((d) => Array.isArray(d) && setApiQuotations(d)).catch(() => {});
     fetchOrdersFromApi().then((d) => Array.isArray(d) && setApiOrders(d)).catch(() => {});
     fetchCustomersFromApi().then((d) => Array.isArray(d) && setApiCustomers(d)).catch(() => {});
+    fetchContactsFromApi().then((d) => Array.isArray(d) && setApiContacts(d)).catch(() => {});
   }, []);
 
   // Combined opportunities from props and Cloudflare D1 (Zero Mock Data)
@@ -397,10 +419,10 @@ export default function TaxInvoiceView({
       || matchedQuotation?.quotationNo || matchedQuotation?.reference
       || matchedOpp?.code || matchedOpp?.opportunityNumber || (custLower === 'shaheer' ? 'CTSO#3954' : '');
 
-    const location = matchedOrder?.location || matchedQuotation?.location || matchedOpp?.location || 'Mussafah Industrial Area, Abu Dhabi';
-    const attention = matchedOrder?.contactPerson || matchedOrder?.pointOfContact || matchedQuotation?.contactPerson || matchedQuotation?.pointOfContact || matchedOpp?.contactPerson || matchedOpp?.pointOfContact || 'Mr. shemeem';
+    const location = matchedOrder?.location || matchedQuotation?.location || matchedOpp?.location || '';
+    const attention = matchedOrder?.contactPerson || matchedOrder?.pointOfContact || matchedQuotation?.contactPerson || matchedQuotation?.pointOfContact || matchedOpp?.contactPerson || matchedOpp?.pointOfContact;
     const lpoDate = matchedOrder?.lpoDate || matchedOrder?.orderDate || matchedQuotation?.date || '16-11-2026';
-    const lpoNumber = matchedOrder?.lpoNumber || 'LPO-2026-9871';
+    const lpoNumber = matchedOrder?.lpoNumber || '';
     const desc = `Commercial Tax Invoice for ${matchedOpp?.name || matchedOrder?.opportunity || 'TAP'} - ${customerName}`;
 
     setAddInvoiceForm((prev) => ({
@@ -458,11 +480,11 @@ export default function TaxInvoiceView({
         opportunityOrder: matchedOrder.orderNo || matchedOrder.orderNumber || orderNoOrOpp,
         customer: matchedOrder.customer || matchedOrder.customerName || prev.customer || 'SHAHEER',
         amount: String(rawNum.toFixed(2)),
-        lpoNumber: matchedOrder.lpoNumber || 'LPO-2026-9871',
+        lpoNumber: matchedOrder.lpoNumber || '',
         lpoDate: matchedOrder.lpoDate || matchedOrder.orderDate || '16-11-2026',
         referenceNumber: matchedOrder.reference || matchedOrder.orderNo || prev.referenceNumber,
-        paymentLocation: matchedOrder.location || 'Mussafah Industrial Area, Abu Dhabi',
-        attention: matchedOrder.contactPerson || matchedOrder.pointOfContact || 'Mr. shemeem',
+        paymentLocation: matchedOrder.location || '',
+        attention: matchedOrder.contactPerson || matchedOrder.pointOfContact,
         description: `Tax Invoice for ${matchedOrder.orderTitle || matchedOrder.opportunity || matchedOrder.customer || 'Commercial Client'}`,
         products: prods
       }));
@@ -499,8 +521,8 @@ export default function TaxInvoiceView({
         customer: matchedQuotation.customer || matchedQuotation.customerName || prev.customer || 'SHAHEER',
         amount: String(rawNum.toFixed(2)),
         referenceNumber: matchedQuotation.quotationNo || prev.referenceNumber,
-        paymentLocation: matchedQuotation.location || 'Mussafah Industrial Area, Abu Dhabi',
-        attention: matchedQuotation.contactPerson || matchedQuotation.pointOfContact || 'Mr. shemeem',
+        paymentLocation: matchedQuotation.location || '',
+        attention: matchedQuotation.contactPerson || matchedQuotation.pointOfContact,
         lpoDate: matchedQuotation.date || '16-11-2026',
         description: `Tax Invoice for Quotation ${matchedQuotation.quotationNo}`,
         products: prods
@@ -538,8 +560,8 @@ export default function TaxInvoiceView({
         customer: matchedOpp.customer || matchedOpp.customerName || prev.customer || 'SHAHEER',
         amount: String(rawNum.toFixed(2)),
         referenceNumber: matchedOpp.code || matchedOpp.opportunityNumber || prev.referenceNumber,
-        paymentLocation: matchedOpp.location || 'Mussafah Industrial Area, Abu Dhabi',
-        attention: matchedOpp.contactPerson || matchedOpp.pointOfContact || 'Mr. shemeem',
+        paymentLocation: matchedOpp.location || '',
+        attention: matchedOpp.contactPerson || matchedOpp.pointOfContact,
         lpoDate: matchedOpp.opportunityDate || '16-11-2026',
         description: `Tax Invoice for ${matchedOpp.name}`,
         products: prods
@@ -821,9 +843,9 @@ export default function TaxInvoiceView({
       customer: addInvoiceForm.customer,
       referenceNumber: addInvoiceForm.referenceNumber || 'CTSO#3954',
       lpoDate: addInvoiceForm.lpoDate || '16-11-2026',
-      lpoNumber: addInvoiceForm.lpoNumber || 'LPO-2026-9871',
-      paymentLocation: addInvoiceForm.paymentLocation || 'Mussafah Industrial Area, Abu Dhabi',
-      attention: addInvoiceForm.attention || 'Mr. shemeem',
+      lpoNumber: addInvoiceForm.lpoNumber || '',
+      paymentLocation: addInvoiceForm.paymentLocation || '',
+      attention: addInvoiceForm.attention,
       description: addInvoiceForm.description || `Commercial Tax Invoice for ${addInvoiceForm.customer}`,
       nextFollowup: addInvoiceForm.invoiceDueDate || '30-11-2026',
       subtotal: rawAmt,
@@ -1857,7 +1879,7 @@ export default function TaxInvoiceView({
 
                   <div className="py-2 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Attention</span>
-                    <span className="font-semibold text-slate-800">{selectedInvoiceDetail.attention || 'Procurement Department'}</span>
+                    <span className="font-semibold text-slate-800">{cleanField(selectedInvoiceDetail.attention) || '—'}</span>
                   </div>
 
                   <div className="py-2 flex items-center justify-between">
@@ -1908,7 +1930,7 @@ export default function TaxInvoiceView({
 
                   <div className="py-2 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Payment Location</span>
-                    <span className="text-slate-800 font-medium">{selectedInvoiceDetail.paymentLocation || 'Mussafah Industrial Area, Abu Dhabi'}</span>
+                    <span className="text-slate-800 font-medium">{selectedInvoiceDetail.paymentLocation || '—'}</span>
                   </div>
 
                   <div className="py-2 flex items-center justify-between">

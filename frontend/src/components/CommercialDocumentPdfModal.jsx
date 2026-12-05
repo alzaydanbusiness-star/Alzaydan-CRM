@@ -69,6 +69,71 @@ export function numberToAEDWords(amount) {
   return result;
 }
 
+
+// Placeholder / demo values that must never be printed as real customer data.
+const PLACEHOLDER_VALUES = new Set([
+  'mr. shemeem',
+  'mr shemeem',
+  'shemeem',
+  'general representative',
+  'procurement department',
+  'procurement in-charge',
+  '+971 50 123 4567',
+  '+971501234567',
+  'n/a',
+  '-',
+  '—'
+]);
+
+export function cleanField(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value).trim();
+  if (!str) return '';
+  if (PLACEHOLDER_VALUES.has(str.toLowerCase())) return '';
+  return str;
+}
+
+function toAmount(value) {
+  if (value === null || value === undefined || value === '') return NaN;
+  if (typeof value === 'number') return value;
+  const n = parseFloat(String(value).replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(n) ? n : NaN;
+}
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+/**
+ * Single source of truth for document totals.
+ * Base (pre-VAT) amount priority: explicit subtotal -> sum of line items -> rawAmount/amount.
+ * rawAmount/amount on invoices is the VAT-inclusive grand total, so it is only used
+ * as a last resort when there is neither a subtotal nor line items.
+ */
+export function computeDocumentFinancials(data = {}) {
+  const products = Array.isArray(data.products) ? data.products : [];
+  const lineSum = products.reduce((sum, p) => {
+    const q = parseFloat(p?.quantity) || 1;
+    const pr = toAmount(p?.price) || 0;
+    const t = toAmount(p?.total);
+    return sum + (Number.isFinite(t) ? t : q * pr);
+  }, 0);
+
+  const explicitSub = toAmount(data.subtotal);
+  let gross;
+  if (Number.isFinite(explicitSub) && explicitSub > 0) gross = explicitSub;
+  else if (lineSum > 0) gross = lineSum;
+  else gross = toAmount(data.rawAmount ?? data.amount ?? data.total) || 0;
+
+  const disc = toAmount(data.discount) || 0;
+  const netAmt = round2(Math.max(0, gross - disc));
+  const vatRate = parseFloat(data.vatRate ?? '5');
+  const safeRate = Number.isFinite(vatRate) ? vatRate : 5;
+  const isWithVat = data.vatType === undefined || data.vatType === null || data.vatType === '' || data.vatType === 'With VAT';
+  const vatAmt = isWithVat ? round2((netAmt * safeRate) / 100) : 0;
+  const adj = toAmount(data.adjustment) || 0;
+  const totalAmt = round2(netAmt + vatAmt + adj);
+  return { gross: round2(gross), disc, netAmt, vatRate: safeRate, vatAmt, adj, totalAmt };
+}
+
 /**
  * CommercialDocumentPdfModal - Official A4 Fullscreen PDF Document Viewer
  * Exactly matches Reference Image 2:
@@ -101,15 +166,9 @@ export default function CommercialDocumentPdfModal({
     docType === 'INVOICE' ||
     Boolean(data.invoiceNo || data.invoiceNumber);
 
-  // Extract financial values
-  const rawAmt = parseFloat(String(data.rawAmount || data.amount || data.total || '0').replace(/[^0-9.]/g, '')) || 0;
-  const disc = parseFloat(String(data.discount || '0').replace(/[^0-9.]/g, '')) || 0;
-  const netAmt = Math.max(0, rawAmt - disc);
-  const vatRate = parseFloat(data.vatRate || data.vat || '5') || 5;
-  const isWithVat = data.vatType === 'With VAT' || data.vatType === undefined;
-  const vatAmt = isWithVat ? Math.round(((netAmt * vatRate) / 100) * 100) / 100 : 0;
-  const adj = parseFloat(String(data.adjustment || '0').replace(/[^0-9.]/g, '')) || 0;
-  const totalAmt = netAmt + vatAmt + adj;
+  // Financial values: computed once from the pre-VAT base so line items,
+  // totals, VAT, grand total and amount-in-words always agree.
+  const { gross, netAmt, disc, vatRate, vatAmt, adj, totalAmt } = computeDocumentFinancials(data);
 
   // Extract reference number & filename
   const docNumber =
@@ -122,24 +181,27 @@ export default function CommercialDocumentPdfModal({
     data.quotationNo ||
     data.code ||
     data.opportunityNumber ||
-    (isInvoice ? 'CTINV#15260' : (docType === 'SALES ORDER' || docType === 'SALES_ORDER') ? 'CTSO#3954' : docType === 'QUOTATION' ? 'CTSQ#4340' : 'CTEQ#7539');
-
-  const pdfFileName = `${docNumber}_${(data.date || data.orderDate || data.invoiceDate || data.quotationDate || data.opportunityDate || '20261116').replace(/[^0-9]/g, '')}.pdf`;
+    'DRAFT';
 
   // Dates & representative
-  const docDate = data.orderDate || data.invoiceDate || data.date || data.quotationDate || data.opportunityDate || data.oppDate || '16-11-2026';
+  const todayStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
+  const docDate = data.orderDate || data.invoiceDate || data.date || data.quotationDate || data.opportunityDate || data.oppDate || todayStr;
   const preparedBy = data.owner || data.opportunityOwner || data.preparedBy || 'Super Admin';
 
-  // Customer details
-  const customerName = data.customer || data.customerName || 'COMMERCIAL CLIENT';
-  const customerLocation = data.paymentLocation || data.location || data.address || 'Dubai / UAE';
-  const contactPerson = data.attention || data.contactPerson || data.primaryContact || data.pointOfContact || 'Procurement Department';
-  const contactMobile = data.mobile || data.businessMobile || data.phone || '+971 50 123 4567';
+  const pdfFileName = `${docNumber}_${String(docDate).replace(/[^0-9]/g, '')}.pdf`;
+
+  // Customer details: only real values entered on the document / customer record.
+  // Known placeholder values are ignored, and empty fields are hidden on the PDF.
+  const customerName = cleanField(data.customer || data.customerName) || '—';
+  const customerLocation = cleanField(data.customerAddress || data.location || data.address || data.paymentLocation);
+  const contactPerson = cleanField(data.attention || data.contactPerson || data.primaryContact || data.pointOfContact);
+  const contactMobile = cleanField(data.mobile || data.contactMobile || data.businessMobile || data.contactPhone || data.phone);
   const refNumber = data.referenceNumber || data.opportunityOrder || data.orderNo || data.quotationNumber || '—';
-  const paymentLocation = data.paymentLocation || 'Dubai, UAE';
+  const paymentLocation = cleanField(data.paymentLocation);
   const paymentStatus = data.status || 'Pending';
-  const rawAdv = parseFloat(String(data.rawPaid ?? data.advancePaid ?? data.paid ?? '0').replace(/[^0-9.]/g, '')) || 0;
-  const rawBal = parseFloat(String(data.rawBalance ?? data.balance ?? (totalAmt - rawAdv)).replace(/[^0-9.]/g, '')) || Math.max(0, totalAmt - rawAdv);
+  const rawAdv = toAmount(data.rawPaid ?? data.advancePaid ?? data.paid) || 0;
+  const storedBal = toAmount(data.rawBalance ?? data.balance);
+  const rawBal = Number.isFinite(storedBal) ? Math.max(0, storedBal) : Math.max(0, round2(totalAmt - rawAdv));
   const amountPaid = `AED ${rawAdv.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const balanceDue = `AED ${rawBal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -150,14 +212,14 @@ export default function CommercialDocumentPdfModal({
       : [
           {
             id: 1,
-            itemName: data.name || data.opportunity || data.description || 'Industrial Cooling Equipment & Technical Supply',
-            description: data.description || 'Commercial supply and technical equipment as mutually agreed',
-            itemCode: 'AZ-ENG-01',
-            brand: 'AL ZAYDAN',
+            itemName: data.name || data.opportunity || data.description || 'Commercial Supply',
+            description: data.name || data.opportunity ? data.description || '' : '',
+            itemCode: '',
+            brand: '',
             uom: 'Pcs',
             quantity: 1,
-            price: netAmt,
-            total: netAmt
+            price: gross,
+            total: gross
           }
         ];
 
@@ -366,13 +428,17 @@ export default function CommercialDocumentPdfModal({
                 <div className="mt-2 text-xs font-bold text-slate-900 uppercase">
                   {customerName}
                 </div>
-                <div className="text-[11px] text-slate-600 mt-0.5">
-                  {customerLocation}
-                </div>
-                <div className="text-[11px] text-slate-700 mt-2">
-                  <span className="text-slate-500 font-medium">{isInvoice ? 'Attention : ' : 'Attn : '}</span>
-                  <span className="font-semibold text-slate-900">{contactPerson}</span>
-                </div>
+                {customerLocation && (
+                  <div className="text-[11px] text-slate-600 mt-0.5">
+                    {customerLocation}
+                  </div>
+                )}
+                {contactPerson && (
+                  <div className="text-[11px] text-slate-700 mt-2">
+                    <span className="text-slate-500 font-medium">{isInvoice ? 'Attention : ' : 'Attn : '}</span>
+                    <span className="font-semibold text-slate-900">{contactPerson}</span>
+                  </div>
+                )}
                 {contactMobile && (
                   <div className="text-[11px] text-slate-700 mt-0.5">
                     <span className="text-slate-500 font-medium">Mobile : </span>
@@ -551,9 +617,9 @@ export default function CommercialDocumentPdfModal({
                   {/* Right Side inside Table: Totals & Calculations */}
                   <div className="w-full sm:w-80 divide-y divide-slate-100 text-xs shrink-0">
                     <div className="flex justify-between py-2 px-4 text-slate-700">
-                      <span className="font-bold">Total</span>
+                      <span className="font-bold">Total (excl. VAT)</span>
                       <span className="font-mono font-bold">
-                        {netAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        {gross.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                     {disc > 0 && (
@@ -564,12 +630,14 @@ export default function CommercialDocumentPdfModal({
                         </span>
                       </div>
                     )}
+                    {vatAmt > 0 && (
                     <div className="flex justify-between py-2 px-4 text-slate-700">
                       <span className="font-bold">VAT ({vatRate}%)</span>
                       <span className="font-mono font-bold">
                         {vatAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
+                    )}
                     {adj !== 0 && (
                       <div className="flex justify-between py-2 px-4 text-slate-700">
                         <span className="font-bold">Adjustment</span>
