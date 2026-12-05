@@ -23,7 +23,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
@@ -245,7 +245,7 @@ export default function SalesOrderView({
     contactPerson: '',
 
     // Right column
-    orderOwner: 'shemin',
+    orderOwner: getCurrentUserName(),
     pointOfContact: '',
     sourceName: '',
     orderNumber: 'CTSO#3954',
@@ -638,7 +638,7 @@ export default function SalesOrderView({
       const location = matched.location || linkedOpp?.location || matchedLead?.location || 'Dubai / UAE';
 
       // Owner
-      const owner = matched.owner || linkedOpp?.owner || 'shemin';
+      const owner = matched.owner || linkedOpp?.owner || getCurrentUserName();
 
       // Business Opportunity
       const bizOpp = matched.opportunity || linkedOpp?.name || matched.bizOpp || 'Supply And Installation';
@@ -948,6 +948,7 @@ export default function SalesOrderView({
       ...prev,
       orderNumber: getNextDocumentSequence(orders, 'CTSO#', 3954, ['orderNo', 'orderNumber']),
       orderTitle: '',
+      orderOwner: getCurrentUserName(),
       customerName: '',
       pointOfContact: '',
       contactPerson: '',
@@ -995,7 +996,7 @@ export default function SalesOrderView({
       type: item.category || '',
       deliveryMethod: item.deliveryMethod || '',
       contactPerson: item.contactPerson || item.pointOfContact || '',
-      orderOwner: item.owner || 'shemin',
+      orderOwner: item.owner || getCurrentUserName(),
       pointOfContact: item.pointOfContact || item.contactPerson || '',
       sourceName: item.sourceName || '',
       orderNumber: item.orderNo || '',
@@ -1041,7 +1042,7 @@ export default function SalesOrderView({
         ...(existingOrder || {}),
         id: editingOrderId,
         orderNo: addOrderForm.orderNumber.trim() || existingOrder?.orderNo || '',
-        owner: addOrderForm.orderOwner || existingOrder?.owner || 'Super Admin',
+        owner: addOrderForm.orderOwner || existingOrder?.owner || getCurrentUserName(),
         orderDate: addOrderForm.orderDate || existingOrder?.orderDate || '',
         details: addOrderForm.orderTitle.trim(),
         customer: addOrderForm.customerName,
@@ -1093,7 +1094,7 @@ export default function SalesOrderView({
     const newOrder = {
       id: `ord-${Date.now()}`,
       orderNo: finalOrderNo,
-      owner: addOrderForm.orderOwner || 'Super Admin',
+      owner: addOrderForm.orderOwner || getCurrentUserName(),
       ownerAvatarBg: 'bg-[#011635] text-white',
       orderDate: addOrderForm.orderDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       details: addOrderForm.orderTitle.trim(),

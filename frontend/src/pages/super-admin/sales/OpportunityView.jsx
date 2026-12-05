@@ -26,7 +26,7 @@ import {
   Printer
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { normalizeOpportunity } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
@@ -78,7 +78,7 @@ export default function OpportunityView({
     return stored;
   }, [employees]);
 
-  const defaultOwner = availableUsers[0]?.name || 'Super Admin';
+  const defaultOwner = getCurrentUserName();
 
   const ownerOptions = useMemo(() => {
     const names = [];
@@ -403,7 +403,7 @@ export default function OpportunityView({
         name: cleanName,
         customerName: cleanName,
         company: cleanName,
-        owner: addOppForm.opportunityOwner || 'Super Admin',
+        owner: addOppForm.opportunityOwner || defaultOwner,
         ownerAvatarBg: 'bg-[#011635] text-white',
         primaryContact: pContact,
         contactPerson: pContact,
@@ -1507,7 +1507,7 @@ export default function OpportunityView({
                   contactPerson: addOppForm.pointOfContact || 'Procurement Department',
                   oppDate: addOppForm.opportunityDate || '16-11-2026',
                   closeDate: addOppForm.closeDate || '21-11-2026',
-                  owner: addOppForm.opportunityOwner || 'Super Admin',
+                  owner: addOppForm.opportunityOwner || defaultOwner,
                   amount: addOppForm.amount || productsSumTotal || '0',
                   discount: addOppForm.discount || '0',
                   vatType: addOppForm.vatType || 'With VAT',
@@ -2540,7 +2540,7 @@ export default function OpportunityView({
                   contactPerson: addOppForm.pointOfContact || 'Procurement Department',
                   oppDate: addOppForm.opportunityDate || '16-11-2026',
                   closeDate: addOppForm.closeDate || '21-11-2026',
-                  owner: addOppForm.opportunityOwner || 'Super Admin',
+                  owner: addOppForm.opportunityOwner || defaultOwner,
                   amount: addOppForm.amount || productsSumTotal || '0',
                   discount: addOppForm.discount || '0',
                   vatType: addOppForm.vatType || 'With VAT',

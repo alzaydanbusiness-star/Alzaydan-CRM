@@ -29,7 +29,7 @@ import {
   Info
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal, { numberToAEDWords } from '../../../components/CommercialDocumentPdfModal';
 import {
@@ -446,7 +446,7 @@ export default function ReceiptView({
       id: newId,
       receiptNo: finalReceiptNo,
       date: addReceiptForm.receiptDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
-      createdBy: availableUsers[0]?.name || 'Super Admin',
+      createdBy: getCurrentUserName(),
       customer: addReceiptForm.customer,
       type: addReceiptForm.type || 'Cash',
       tags: addReceiptForm.receiptTags || 'Settlement',
@@ -1551,7 +1551,7 @@ export default function ReceiptView({
                   </span>
                 </div>
                 <p className="text-[11px] font-mono text-slate-500 mt-0.5 uppercase tracking-wider">
-                  OFFICIAL PAYMENT ACKNOWLEDGEMENT • ISSUED ON {selectedReceiptDetail.date || '16-11-2026'} • CREATED BY {selectedReceiptDetail.createdBy || 'MUHAMMED RISWAN'}
+                  OFFICIAL PAYMENT ACKNOWLEDGEMENT • ISSUED ON {selectedReceiptDetail.date || '16-11-2026'} • CREATED BY {selectedReceiptDetail.createdBy || 'Super Admin'}
                 </p>
               </div>
             </div>
@@ -1736,7 +1736,7 @@ export default function ReceiptView({
                         <div className="w-5 h-5 rounded-full bg-[#011635] text-white text-[10px] font-bold flex items-center justify-center">
                           {(selectedReceiptDetail.createdBy || 'M')[0]?.toUpperCase()}
                         </div>
-                        <span className="font-bold text-slate-800 uppercase">{selectedReceiptDetail.createdBy || 'MUHAMMED RISWAN'}</span>
+                        <span className="font-bold text-slate-800 uppercase">{selectedReceiptDetail.createdBy || 'Super Admin'}</span>
                       </div>
                     </div>
 

@@ -19,7 +19,7 @@ import {
   Package
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers } from '../../../utils/userDirectory';
+import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
@@ -268,7 +268,7 @@ export default function CommercialOfferView({
           opportunity: matched.name,
           opportunityCode: matched.code || '',
           customer: matched.customer || prev.customer || '',
-          owner: matched.owner || prev.owner || 'MUHAMMED RISWAN',
+          owner: matched.owner || prev.owner || getCurrentUserName(),
           amount: finalAmount,
           products: matched.products || [],
           description:
@@ -290,7 +290,7 @@ export default function CommercialOfferView({
     opportunity: '',
     opportunityCode: '',
     customer: '',
-    owner: 'MUHAMMED RISWAN',
+    owner: getCurrentUserName(),
     fileName: '',
     amount: '0.00',
     vatRate: '5',
@@ -508,7 +508,7 @@ export default function CommercialOfferView({
     const calcTot = calcSub + calcVat;
 
     const resolvedCustomer = linkedOpp?.customer || (item.customer === 'SHAHEER' ? 'hai' : (item.customer || 'hai'));
-    const resolvedOwner = linkedOpp?.owner || (item.owner === 'shemin' ? 'muhammed shibil' : (item.owner || 'muhammed shibil'));
+    const resolvedOwner = item.owner || linkedOpp?.owner || 'Super Admin';
 
     setSelectedOfferDetail({
       ...item,
@@ -611,7 +611,7 @@ export default function CommercialOfferView({
       opportunity: item.opportunity || linkedOpp?.name || '',
       opportunityCode: item.opportunityCode || linkedOpp?.code || '',
       customer: item.customer || linkedOpp?.customer || '',
-      owner: item.owner || linkedOpp?.owner || 'MUHAMMED RISWAN',
+      owner: item.owner || linkedOpp?.owner || getCurrentUserName(),
       fileName: item.fileName || '',
       amount: cleanAmt > 0 ? String(cleanAmt) : '0.00',
       vatRate: rate,
@@ -635,7 +635,7 @@ export default function CommercialOfferView({
       opportunity: '',
       opportunityCode: '',
       customer: '',
-      owner: 'MUHAMMED RISWAN',
+      owner: getCurrentUserName(),
       fileName: '',
       amount: '0.00',
       vatRate: '5',
@@ -677,7 +677,7 @@ export default function CommercialOfferView({
         opportunity: addQuotationForm.opportunity,
         opportunityCode: addQuotationForm.opportunityCode || existingQuot?.opportunityCode || '',
         customer: addQuotationForm.customer || existingQuot?.customer || '',
-        owner: addQuotationForm.owner || existingQuot?.owner || 'Super Admin',
+        owner: addQuotationForm.owner || existingQuot?.owner || getCurrentUserName(),
         rawAmount: rawAmt,
         subtotal: rawAmt,
         amount: `AED ${rawAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
@@ -718,7 +718,7 @@ export default function CommercialOfferView({
     const newQuotation = {
       id: `quot-${Date.now()}`,
       quotationNo: resolvedNo,
-      owner: addQuotationForm.owner || 'Super Admin',
+      owner: addQuotationForm.owner || getCurrentUserName(),
       ownerAvatarBg: 'bg-[#011635] text-white',
       date: addQuotationForm.quotationDate || new Date().toLocaleDateString('en-GB').replace(/\//g, '-'),
       opportunity: addQuotationForm.opportunity,
@@ -1435,7 +1435,7 @@ export default function CommercialOfferView({
                       <div className="w-5 h-5 rounded-full bg-emerald-700 text-white text-[10px] font-bold flex items-center justify-center">
                         {(selectedOfferDetail.owner || 'M')[0]?.toUpperCase()}
                       </div>
-                      <span className="font-bold text-slate-800 uppercase">{selectedOfferDetail.owner || 'MUHAMMED RISWAN'}</span>
+                      <span className="font-bold text-slate-800 uppercase">{selectedOfferDetail.owner || 'Super Admin'}</span>
                     </div>
                   </div>
 
@@ -1475,7 +1475,7 @@ export default function CommercialOfferView({
 
                   <div className="py-2 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Prepared By</span>
-                    <span className="font-medium text-slate-800">{selectedOfferDetail.preparedBy || 'SHEMIN'}</span>
+                    <span className="font-medium text-slate-800">{selectedOfferDetail.preparedBy || selectedOfferDetail.owner || 'Super Admin'}</span>
                   </div>
 
                   <div className="py-2 flex items-center justify-between">
