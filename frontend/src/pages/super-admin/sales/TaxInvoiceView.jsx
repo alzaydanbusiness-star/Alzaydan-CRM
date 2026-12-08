@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { getDefaultVatRate, getCompanyProfile } from '../../../utils/systemSettings';
 import {
   FileText,
   Search,
@@ -322,7 +323,7 @@ export default function TaxInvoiceView({
     lpoDate: '',
     referenceNumber: '',
     amount: '',
-    vatRate: '5',
+    vatRate: getDefaultVatRate(),
     vatType: 'With VAT',
     paymentLocation: 'Dubai',
     invoiceDate: todayPlusDays(0),
@@ -626,7 +627,7 @@ export default function TaxInvoiceView({
       discountValue: form.discountValue || '',
       adjustment: t.adjustment,
       vat: t.vat,
-      vatRate: form.vatType === 'Without VAT' ? '0' : String(form.vatRate ?? '5'),
+      vatRate: form.vatType === 'Without VAT' ? '0' : String(form.vatRate ?? getDefaultVatRate()),
       vatType: form.vatType || 'With VAT',
       rawAmount: t.total,
       advancePaid: t.advancePaid,
@@ -691,7 +692,7 @@ export default function TaxInvoiceView({
       lpoDate: item.lpoDate || '',
       referenceNumber: item.referenceNumber || '',
       amount: products.length === 0 && fin.gross > 0 ? String(fin.gross.toFixed(2)) : '',
-      vatRate: String(item.vatRate ?? '5'),
+      vatRate: String(item.vatRate ?? getDefaultVatRate()),
       vatType: item.vatType || 'With VAT',
       paymentLocation: item.paymentLocation || '',
       invoiceDate: item.date || item.invoiceDate || todayPlusDays(0),
@@ -900,7 +901,7 @@ export default function TaxInvoiceView({
 
                   <div className="py-2 flex items-center justify-between">
                     <span className="text-slate-500 font-medium">Tax Registration (TRN)</span>
-                    <span className="font-mono font-bold text-slate-900">100 234 567 800 003</span>
+                    <span className="font-mono font-bold text-slate-900">{getCompanyProfile().trnFormatted}</span>
                   </div>
                 </div>
               </div>

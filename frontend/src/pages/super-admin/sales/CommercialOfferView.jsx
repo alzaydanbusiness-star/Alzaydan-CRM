@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { getDefaultVatRate } from '../../../utils/systemSettings';
 import {
   FileText,
   Search,
@@ -295,7 +296,7 @@ export default function CommercialOfferView({
     owner: getCurrentUserName(),
     fileName: '',
     amount: '0.00',
-    vatRate: '5',
+    vatRate: getDefaultVatRate(),
     vatType: 'With VAT',
     quotationDate: '16-11-2026',
     quotationType: 'File Upload',
@@ -640,7 +641,7 @@ export default function CommercialOfferView({
       owner: getCurrentUserName(),
       fileName: '',
       amount: '0.00',
-      vatRate: '5',
+      vatRate: getDefaultVatRate(),
       vatType: 'With VAT',
       quotationDate: '16-11-2026',
       quotationType: 'File Upload',

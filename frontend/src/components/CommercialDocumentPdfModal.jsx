@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Printer, Download, X, ZoomIn, ZoomOut, FileText } from 'lucide-react';
 import { AlZaydanCrest } from './AlZaydanLogo';
+import { getCompanyProfile } from '../utils/systemSettings';
+import useCompanyProfile from '../utils/useCompanyProfile';
 
 /**
  * Converts numeric AED amount to proper English words format
@@ -125,8 +127,10 @@ export function computeDocumentFinancials(data = {}) {
 
   const disc = toAmount(data.discount) || 0;
   const netAmt = round2(Math.max(0, gross - disc));
-  const vatRate = parseFloat(data.vatRate ?? '5');
-  const safeRate = Number.isFinite(vatRate) ? vatRate : 5;
+  // A document keeps the VAT rate it was issued with; documents without one use Settings.
+  const settingsRate = getCompanyProfile().vatRate;
+  const vatRate = parseFloat(data.vatRate ?? settingsRate);
+  const safeRate = Number.isFinite(vatRate) ? vatRate : settingsRate;
   const isWithVat = data.vatType === undefined || data.vatType === null || data.vatType === '' || data.vatType === 'With VAT';
   const vatAmt = isWithVat ? round2((netAmt * safeRate) / 100) : 0;
   const adj = toAmount(data.adjustment) || 0;
@@ -145,7 +149,9 @@ export function computeDocumentFinancials(data = {}) {
  * - Top Right: Company Tel, Mobile, Email, Website, TRN
  * - 2-Column Section: | To and | Document Details with Al Zaydan Corporate Blue vertical accent bar
  * - Full Items Table: #011635 Deep Navy Header (SL, Code, Item Description, UoM, Brand, Qty, Price, Total)
- * - Financial Summary: Total, VAT (5%), Grand Total in AED
+ * - Financial Summary: Total, VAT (rate), Grand Total in the Settings currency
+ * - Company name, address, TRN, trade license, phone, email, website, currency
+ *   and default VAT rate all come from Settings (useCompanyProfile)
  * - Amount in Words in Corporate Blue (#16477A)
  * - Signatory: For AL ZAYDAN INTERNATIONAL FZE
  * - Page 1 of 1
@@ -157,6 +163,7 @@ export default function CommercialDocumentPdfModal({
   data = null
 }) {
   const [zoomLevel, setZoomLevel] = useState(100);
+  const company = useCompanyProfile();
 
   if (!isOpen || !data) return null;
 
@@ -217,8 +224,8 @@ export default function CommercialDocumentPdfModal({
   const rawAdv = toAmount(data.rawPaid ?? data.advancePaid ?? data.paid) || 0;
   const storedBal = toAmount(data.rawBalance ?? data.balance);
   const rawBal = Number.isFinite(storedBal) ? Math.max(0, storedBal) : Math.max(0, round2(totalAmt - rawAdv));
-  const amountPaid = `AED ${rawAdv.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const balanceDue = `AED ${rawBal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const amountPaid = `${company.currency} ${rawAdv.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const balanceDue = `${company.currency} ${rawBal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // Line items list
   const productsList =
@@ -390,9 +397,8 @@ export default function CommercialDocumentPdfModal({
                   </div>
                 </div>
                 <div className="text-[9.5px] text-slate-600 leading-tight space-y-0.5 pt-0.5">
-                  <p className="font-bold text-slate-800">AL ZAYDAN INTERNATIONAL FZE</p>
-                  <p>Business Center 4, Level 5, JAFZA One</p>
-                  <p>Jebel Ali Free Zone, Dubai, UAE</p>
+                  <p className="font-bold text-slate-800 uppercase">{company.name}</p>
+                  {company.address && <p>{company.address}</p>}
                 </div>
               </div>
 
@@ -401,35 +407,45 @@ export default function CommercialDocumentPdfModal({
                 <h1 className="text-xl sm:text-2xl font-black text-[#011635] tracking-widest uppercase">
                   {isInvoice ? 'TAX INVOICE' : docType}
                 </h1>
-                {isInvoice && (
+                {isInvoice && company.trnFormatted && (
                   <div className="text-[10px] text-slate-500 font-bold tracking-wider mt-0.5">
-                    TRN: 100 234 567 800 003
+                    TRN: {company.trnFormatted}
                   </div>
                 )}
               </div>
 
               {/* Right: Contact Details */}
               <div className="text-left sm:text-right text-[10px] text-slate-700 space-y-0.5">
-                <div>
-                  <span className="font-semibold text-slate-500">Tel : </span>
-                  <span className="font-mono text-slate-900 font-medium">+971 4 881 9900</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-500">Mobile : </span>
-                  <span className="font-mono text-slate-900 font-medium">+971 50 123 4567</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-500">Email : </span>
-                  <span className="text-[#16477A] font-semibold">{isInvoice ? 'accounts@alzaydanfze.com' : 'info@alzaydan.ae'}</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-500">Website : </span>
-                  <span className="text-[#16477A] font-semibold">www.alzaydan.ae</span>
-                </div>
-                <div>
-                  <span className="font-semibold text-slate-500">TRN : </span>
-                  <span className="font-mono font-bold text-slate-900">100 234 567 800 003</span>
-                </div>
+                {company.phone && (
+                  <div>
+                    <span className="font-semibold text-slate-500">Tel : </span>
+                    <span className="font-mono text-slate-900 font-medium">{company.phone}</span>
+                  </div>
+                )}
+                {company.email && (
+                  <div>
+                    <span className="font-semibold text-slate-500">Email : </span>
+                    <span className="text-[#16477A] font-semibold">{company.email}</span>
+                  </div>
+                )}
+                {company.website && (
+                  <div>
+                    <span className="font-semibold text-slate-500">Website : </span>
+                    <span className="text-[#16477A] font-semibold">{company.website}</span>
+                  </div>
+                )}
+                {company.trnFormatted && (
+                  <div>
+                    <span className="font-semibold text-slate-500">TRN : </span>
+                    <span className="font-mono font-bold text-slate-900">{company.trnFormatted}</span>
+                  </div>
+                )}
+                {company.tradeLicense && (
+                  <div>
+                    <span className="font-semibold text-slate-500">Trade License No. : </span>
+                    <span className="font-mono font-bold text-slate-900">{company.tradeLicense}</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -714,7 +730,7 @@ export default function CommercialDocumentPdfModal({
                       </div>
                     )}
                     <div className="flex justify-between py-2.5 px-4 bg-slate-50 border-t border-slate-300">
-                      <span className="font-black text-[#011635]">Grand Total in AED</span>
+                      <span className="font-black text-[#011635]">Grand Total in {company.currency}</span>
                       <span className="font-mono font-black text-[#16477A] text-sm">
                         {totalAmt.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
@@ -738,7 +754,7 @@ export default function CommercialDocumentPdfModal({
             <div className="flex justify-between items-end text-xs">
               <div className="space-y-1">
                 <div className="font-bold text-slate-900 uppercase">
-                  For AL ZAYDAN INTERNATIONAL FZE
+                  For {company.name}
                 </div>
                 <div className="text-[#011635] font-bold pt-12">
                   {preparedBy}
