@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { getCompanyProfile } from '../../../utils/systemSettings';
 import {
   FileText,
   Search,
@@ -1766,7 +1767,7 @@ export default function ReceiptView({
 
                     <div className="py-2 flex items-center justify-between">
                       <span className="text-slate-500 font-medium">Tax Registration (TRN)</span>
-                      <span className="font-mono font-bold text-slate-900">100 234 567 800 003</span>
+                      <span className="font-mono font-bold text-slate-900">{getCompanyProfile().trnFormatted}</span>
                     </div>
                   </div>
                 </div>
@@ -1910,10 +1911,10 @@ export default function ReceiptView({
                         ISSUED BY COMMERCIAL FINANCE DESK
                       </span>
                       <span className="text-xs font-extrabold text-slate-900 block">
-                        AL ZAYDAN INTERNATIONAL FZE
+                        {getCompanyProfile().name.toUpperCase()}
                       </span>
                       <span className="text-[11px] text-slate-500 block">
-                        TRN: 100 234 567 800 003 • Dubai / UAE
+                        TRN: {getCompanyProfile().trnFormatted} • {getCompanyProfile().location || 'UAE'} / UAE
                       </span>
                     </div>
 

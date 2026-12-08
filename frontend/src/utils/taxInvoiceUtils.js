@@ -1,23 +1,31 @@
 // Shared helpers for the Add / Edit Tax Invoice form.
 
-// Company details shown in "Your Details". These are the same values printed on the
-// tax invoice PDF header, so the form and the PDF always agree.
-export const COMPANY_DETAILS = {
-  businessName: 'AL ZAYDAN INTERNATIONAL FZE',
-  phone: '+971 4 881 9900',
-  trn: '100234567800003',
-  email: 'accounts@alzaydanfze.com',
-  address: 'Business Center 4, Level 5, JAFZA One, Jebel Ali Free Zone',
-  location: 'Dubai'
-};
+import { getCompanyProfile } from './systemSettings';
+
+// Company details shown in "Your Details". They come from Settings, the same
+// values printed on the tax invoice PDF header, so the form and the PDF always agree.
+export function getCompanyDetails() {
+  const c = getCompanyProfile();
+  return {
+    businessName: c.name.toUpperCase(),
+    phone: c.phone,
+    trn: c.trn,
+    email: c.email,
+    address: c.address,
+    location: c.location
+  };
+}
 
 export const UAE_LOCATIONS = ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah', 'Al Ain'];
 
-export const TAX_TYPES = [
-  { id: 'vat5', label: 'UAE VAT (5%)', vatType: 'With VAT', vatRate: '5' },
-  { id: 'zero', label: 'Zero Rated (0%)', vatType: 'With VAT', vatRate: '0' },
-  { id: 'none', label: 'No VAT', vatType: 'Without VAT', vatRate: '0' }
-];
+export function getTaxTypes() {
+  const rate = getCompanyProfile().vatRate;
+  return [
+    { id: 'vat5', label: `UAE VAT (${rate}%)`, vatType: 'With VAT', vatRate: String(rate) },
+    { id: 'zero', label: 'Zero Rated (0%)', vatType: 'With VAT', vatRate: '0' },
+    { id: 'none', label: 'No VAT', vatType: 'Without VAT', vatRate: '0' }
+  ];
+}
 
 export const num = (v) => {
   const n = parseFloat(String(v ?? '').replace(/,/g, ''));

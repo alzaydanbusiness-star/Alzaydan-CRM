@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
+import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 
 export default function DeliveryNoteView({
   employees = [],
@@ -34,6 +35,7 @@ export default function DeliveryNoteView({
   const [currentPage, setCurrentPage] = useState(1);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedNoteDetail, setSelectedNoteDetail] = useState(null);
+  const [pdfNote, setPdfNote] = useState(null);
 
   // Available real users from directory
   const availableUsers = useMemo(() => {
@@ -148,6 +150,12 @@ export default function DeliveryNoteView({
         ? `${addNoteForm.location}, ${addNoteForm.stateRegion}`
         : `${addNoteForm.stateRegion}, UAE`,
       receivedBy: addNoteForm.receivedBy || 'Site Engineer',
+      contactNumber: addNoteForm.contactNumber,
+      reference: addNoteForm.reference,
+      remarks: addNoteForm.remarks,
+      lpo: addNoteForm.lpo,
+      lpoDate: addNoteForm.lpoDate,
+      store: addNoteForm.store,
       rawCost: 3500,
       cost: 'AED 3,500',
       costUpdate: addNoteForm.updateMaterialCost ? 'Updated' : 'Pending',
@@ -423,7 +431,7 @@ export default function DeliveryNoteView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => toast.success(`Printing Delivery Note ${note.number}...`)}
+                          onClick={() => setPdfNote(note)}
                           className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
                           title="Print Note"
                         >
@@ -955,6 +963,14 @@ export default function DeliveryNoteView({
               </button>
               <button
                 type="button"
+                onClick={() => setPdfNote(selectedNoteDetail)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold transition cursor-pointer text-xs flex items-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                View PDF
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   toast.success(`Delivery Note ${selectedNoteDetail.number} confirmed`);
                   setSelectedNoteDetail(null);
@@ -967,6 +983,13 @@ export default function DeliveryNoteView({
           </div>
         </div>
       )}
+
+      <CommercialDocumentPdfModal
+        isOpen={Boolean(pdfNote)}
+        onClose={() => setPdfNote(null)}
+        docType="DELIVERY NOTE"
+        data={pdfNote}
+      />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { getDefaultVatRate } from '../../../utils/systemSettings';
 import {
   ShoppingCart,
   Search,
@@ -255,7 +256,7 @@ export default function SalesOrderView({
     commercialOfferNumber: 'None (Direct Order)',
     leadNumber: '',
     discount: '0.00',
-    vatRate: '5',
+    vatRate: getDefaultVatRate(),
     campaign: '',
     deliveryDate: '',
     lpoDate: '',
@@ -488,7 +489,7 @@ export default function SalesOrderView({
         leadNumber: matchedOpp.leadCode || matchedLead?.leadCode || prev.leadNumber,
         amount: finalAmountStr !== '0.00' ? finalAmountStr : prev.amount,
         vatType: matchedOpp.vatType || prev.vatType || 'With VAT',
-        vatRate: matchedOpp.vatRate ? String(matchedOpp.vatRate) : prev.vatRate || '5',
+        vatRate: matchedOpp.vatRate ? String(matchedOpp.vatRate) : prev.vatRate || getDefaultVatRate(),
         discount: matchedOpp.discount ? String(parseFloat(String(matchedOpp.discount).replace(/[^0-9.]/g, '')) || '0.00') : prev.discount,
         orderOwner: matchedOpp.owner || prev.orderOwner,
         businessOpportunity: matchedOpp.businessOpportunity || matchedOpp.bizOpp || prev.businessOpportunity,
@@ -574,7 +575,7 @@ export default function SalesOrderView({
         : '0.00';
 
       const vatType = matched.vatType || 'With VAT';
-      const vatRate = matched.vatRate ? String(matched.vatRate) : '5';
+      const vatRate = matched.vatRate ? String(matched.vatRate) : getDefaultVatRate();
 
       // Products from quotation or opportunity
       const isDemoSample =

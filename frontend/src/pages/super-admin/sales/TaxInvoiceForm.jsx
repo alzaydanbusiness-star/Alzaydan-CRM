@@ -22,9 +22,9 @@ import {
 import { AlZaydanCrest } from '../../../components/AlZaydanLogo';
 import { getStoredInventory, syncInventoryFromD1 } from '../../../utils/inventoryStorage';
 import {
-  COMPANY_DETAILS,
+  getCompanyDetails,
   UAE_LOCATIONS,
-  TAX_TYPES,
+  getTaxTypes,
   num,
   round2,
   fmtAED,
@@ -108,6 +108,8 @@ export default function TaxInvoiceForm({
   }, [inventory, productQuery]);
 
   const totals = useMemo(() => computeInvoiceTotals(form), [form]);
+  const COMPANY_DETAILS = getCompanyDetails();
+  const TAX_TYPES = getTaxTypes();
   const items = form.products || [];
   const vatLabel = form.vatType === 'Without VAT' ? 'No VAT' : `${num(form.vatRate)}%`;
   const taxTypeId =
