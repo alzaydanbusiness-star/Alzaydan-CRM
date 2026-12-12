@@ -5,7 +5,10 @@ import {
   saveInventoryProductToApi,
   deleteInventoryProductFromApi,
   fetchInventoryCategoriesFromApi,
-  saveInventoryCategoryToApi
+  saveInventoryCategoryToApi,
+  fetchInventorySuppliersFromApi,
+  saveInventorySupplierToApi,
+  deleteInventorySupplierFromApi
 } from '../api/crmApi';
 
 export const DEFAULT_INVENTORY_CATEGORIES = [
@@ -30,6 +33,7 @@ export const INITIAL_INVENTORY_PRODUCTS = [];
 
 let memoryProductsCache = [];
 let memoryCategoriesCache = [...DEFAULT_INVENTORY_CATEGORIES];
+let memorySuppliersCache = [];
 
 export function getDeletedInventoryIds() {
   return [];
@@ -67,6 +71,7 @@ export function sanitizeProduct(p) {
     min_stock: minStock,
     product_image: p.product_image || p.image1 || '',
     product_image2: p.product_image2 || p.image2 || '',
+    supplier_id: String(p.supplier_id || '').trim(),
     status,
     created_at: p.created_at || new Date().toISOString().split('T')[0],
     updated_at: p.updated_at || new Date().toISOString().split('T')[0]
@@ -101,6 +106,60 @@ export function addInventoryCategory(name) {
   return newCat;
 }
 
+// ==============================================================
+// SUPPLIERS (each product can be linked to one supplier)
+// ==============================================================
+export function sanitizeSupplier(s) {
+  return {
+    id: s.id ? String(s.id) : `sup-${Date.now()}`,
+    name: String(s.name || '').trim(),
+    contact_person: String(s.contact_person || '').trim(),
+    phone: String(s.phone || '').trim(),
+    email: String(s.email || '').trim(),
+    address: String(s.address || '').trim(),
+    trn: String(s.trn || '').trim(),
+    notes: String(s.notes || '').trim()
+  };
+}
+
+export function getStoredSuppliers() {
+  return memorySuppliersCache;
+}
+
+export function getSupplierById(id) {
+  if (!id) return null;
+  return memorySuppliersCache.find((s) => String(s.id) === String(id)) || null;
+}
+
+function sortSuppliers(list) {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Creates a new supplier, or updates it when data.id matches an existing one.
+export function saveInventorySupplier(data) {
+  const clean = sanitizeSupplier(data);
+  if (!clean.name) return null;
+  const exists = memorySuppliersCache.some((s) => s.id === clean.id);
+  memorySuppliersCache = sortSuppliers(
+    exists
+      ? memorySuppliersCache.map((s) => (s.id === clean.id ? clean : s))
+      : [...memorySuppliersCache, clean]
+  );
+  window.dispatchEvent(new Event('alzaydan_inventory_updated'));
+  saveInventorySupplierToApi(clean).catch((err) => console.error('Failed to save supplier to D1:', err));
+  return clean;
+}
+
+export function deleteInventorySupplier(id) {
+  memorySuppliersCache = memorySuppliersCache.filter((s) => String(s.id) !== String(id));
+  memoryProductsCache = memoryProductsCache.map((p) =>
+    String(p.supplier_id) === String(id) ? { ...p, supplier_id: '' } : p
+  );
+  window.dispatchEvent(new Event('alzaydan_inventory_updated'));
+  deleteInventorySupplierFromApi(id).catch((err) => console.error('Failed to delete supplier from D1:', err));
+  return true;
+}
+
 export function getStoredInventory() {
   return memoryProductsCache;
 }
@@ -113,10 +172,14 @@ export function saveStoredInventory(products) {
 
 export async function syncInventoryFromD1() {
   try {
-    const [apiProducts, apiCats] = await Promise.all([
+    const [apiProducts, apiCats, apiSuppliers] = await Promise.all([
       fetchInventoryFromApi(),
-      fetchInventoryCategoriesFromApi().catch(() => [])
+      fetchInventoryCategoriesFromApi().catch(() => []),
+      fetchInventorySuppliersFromApi().catch(() => null)
     ]);
+    if (Array.isArray(apiSuppliers)) {
+      memorySuppliersCache = sortSuppliers(apiSuppliers.map(sanitizeSupplier).filter((s) => s.name));
+    }
     if (Array.isArray(apiCats) && apiCats.length > 0) {
       const merged = [...DEFAULT_INVENTORY_CATEGORIES];
       apiCats.forEach((c) => {

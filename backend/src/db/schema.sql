@@ -140,6 +140,20 @@ CREATE TABLE IF NOT EXISTS inventory_products (
   primary_image TEXT,
   spec_image TEXT,
   description TEXT,
+  supplier_id TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8b. INVENTORY SUPPLIERS
+CREATE TABLE IF NOT EXISTS inventory_suppliers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  contact_person TEXT,
+  phone TEXT,
+  email TEXT,
+  address TEXT,
+  trn TEXT,
+  notes TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
