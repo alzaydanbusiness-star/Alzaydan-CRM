@@ -94,7 +94,8 @@ export default function DeliveryNoteView({
     const invBalance = inv
       ? num(inv.rawBalance ?? inv.balanceDue) ?? (invTotal != null ? invTotal - (num(inv.advancePaid ?? inv.rawPaid ?? inv.paid) || 0) : null)
       : null;
-    const balanceDue = invBalance ?? num(note.cost);
+    const ownTotal = num(note.totalAmount);
+    const balanceDue = (ownTotal && ownTotal > 0 ? ownTotal : null) ?? invBalance ?? num(note.cost);
     setPdfNote({
       ...note,
       balanceDue,
@@ -152,8 +153,23 @@ export default function DeliveryNoteView({
       code: p.itemCode || p.code || '',
       description: p.description || '',
       qty: parseFloat(p.quantity ?? p.qty) || 1,
-      unit: p.uom || p.unit || 'Nos'
+      unit: p.uom || p.unit || 'Nos',
+      rate: (() => {
+        const q = parseFloat(p.quantity ?? p.qty) || 1;
+        const pr = parseFloat(String(p.price ?? p.rate ?? '').replace(/[^0-9.]/g, ''));
+        if (Number.isFinite(pr)) return pr;
+        const tot = parseFloat(String(p.total ?? p.amount ?? '').replace(/[^0-9.]/g, ''));
+        return Number.isFinite(tot) ? Math.round((tot / q) * 100) / 100 : 0;
+      })()
     }));
+
+  /** VAT % a source document charges: 0 when it is "Without VAT", otherwise its rate (5% default). */
+  const vatOf = (doc) => {
+    if (!doc) return 5;
+    if (doc.vatType === 'Without VAT') return 0;
+    const r = parseFloat(doc.vatRate ?? doc.vatPercent);
+    return Number.isFinite(r) ? r : 5;
+  };
 
   /** Copy everything a tax invoice already holds into the delivery note form. */
   const invoiceToForm = (inv0, prev) => {
@@ -188,6 +204,7 @@ export default function DeliveryNoteView({
       lpo: inv.lpoNumber || inv.lpo || prev.lpo,
       lpoDate: inv.lpoDate || prev.lpoDate,
       reference: inv.referenceNumber || prev.reference,
+      vatRate: vatOf(inv),
       items: items.length > 0 ? items : prev.items
     };
   };
@@ -203,6 +220,7 @@ export default function DeliveryNoteView({
       customerAddress: prev.customerAddress || rec.customerAddress || '',
       lpo: prev.lpo || rec.lpoNumber || '',
       lpoDate: prev.lpoDate || rec.lpoDate || '',
+      vatRate: prev.items.length > 0 ? prev.vatRate : vatOf(rec),
       items: prev.items.length > 0 ? prev.items : items
     };
   };
@@ -210,7 +228,7 @@ export default function DeliveryNoteView({
   const updateItem = (idx, patch) =>
     setAddNoteForm((prev) => ({ ...prev, items: prev.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)) }));
   const addItem = () =>
-    setAddNoteForm((prev) => ({ ...prev, items: [...prev.items, { name: '', code: '', description: '', qty: 1, unit: 'Nos' }] }));
+    setAddNoteForm((prev) => ({ ...prev, items: [...prev.items, { name: '', code: '', description: '', qty: 1, unit: 'Nos', rate: 0 }] }));
   const removeItem = (idx) =>
     setAddNoteForm((prev) => ({ ...prev, items: prev.items.filter((_, i) => i !== idx) }));
 
@@ -244,9 +262,18 @@ export default function DeliveryNoteView({
     customer: '',
     customerTrn: '',
     customerAddress: '',
+    vatRate: 5,
     items: []
   });
   const [addNoteForm, setAddNoteForm] = useState(() => makeEmptyForm(deliveryNotesProp));
+
+  // Amounts: each line is qty x rate, then VAT on the sub total.
+  const formSubTotal = addNoteForm.items.reduce((sum, it) => sum + (parseFloat(it.qty) || 0) * (parseFloat(it.rate) || 0), 0);
+  const formVatRate = parseFloat(addNoteForm.vatRate) || 0;
+  const formVat = Math.round(formSubTotal * formVatRate) / 100;
+  const formTotal = Math.round((formSubTotal + formVat) * 100) / 100;
+  const money = (n) => (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 
   // "Create Delivery Note" on a tax invoice opens the form filled from that invoice.
   useEffect(() => {
@@ -319,7 +346,7 @@ export default function DeliveryNoteView({
     const source = invoiceRec || orderRec || null;
     const formItems = addNoteForm.items.filter((it) => String(it.name || '').trim());
     const items = formItems.length > 0
-      ? formItems.map((it) => ({ ...it, qty: parseFloat(it.qty) || 0 }))
+      ? formItems.map((it) => ({ ...it, qty: parseFloat(it.qty) || 0, rate: parseFloat(it.rate) || 0 }))
       : toItems(source?.products);
     if (items.length === 0) {
       toast.error('Add at least one item to deliver');
@@ -352,7 +379,18 @@ export default function DeliveryNoteView({
       store: addNoteForm.store,
       approvedBy: addNoteForm.approvedBy,
       approvedContactNumber: addNoteForm.approvedContactNumber,
-      cost: source ? String(source.amount ?? source.rawAmount ?? source.total ?? '') : existing?.cost || '',
+      vatRate: formVatRate,
+      subTotal: Math.round(items.reduce((sum, it) => sum + (it.qty || 0) * (it.rate || 0), 0) * 100) / 100,
+      ...(() => {
+        const sub = items.reduce((sum, it) => sum + (it.qty || 0) * (it.rate || 0), 0);
+        const total = Math.round((sub + Math.round(sub * formVatRate) / 100) * 100) / 100;
+        return {
+          totalAmount: total,
+          cost: total > 0
+            ? `AED ${money(total)}`
+            : source ? String(source.amount ?? source.rawAmount ?? source.total ?? '') : existing?.cost || ''
+        };
+      })(),
       costUpdate: addNoteForm.updateMaterialCost ? 'Updated' : 'Pending',
       status: existing?.status || 'Delivered',
       items
@@ -416,12 +454,14 @@ export default function DeliveryNoteView({
       customer: note.customer || '',
       customerTrn: note.customerTrn || '',
       customerAddress: note.customerAddress || '',
+      vatRate: note.vatRate ?? base.vatRate,
       items: (note.items || []).map((it) => ({
         name: it.name || '',
         code: it.code || '',
         description: it.description || '',
         qty: it.qty ?? 1,
-        unit: it.unit || 'Nos'
+        unit: it.unit || 'Nos',
+        rate: it.rate ?? 0
       }))
     });
     setEditingNoteId(note.id);
@@ -1180,7 +1220,7 @@ export default function DeliveryNoteView({
                   </button>
                 </div>
                 <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                  <table className="w-full text-xs min-w-[640px]">
+                  <table className="w-full text-xs min-w-[820px]">
                     <thead className="bg-[#011635] text-white">
                       <tr>
                         <th className="py-2 px-2 w-8 text-center font-semibold">#</th>
@@ -1189,13 +1229,15 @@ export default function DeliveryNoteView({
                         <th className="py-2 px-2 text-left font-semibold">Description</th>
                         <th className="py-2 px-2 text-center font-semibold w-20">Unit</th>
                         <th className="py-2 px-2 text-right font-semibold w-20">Qty</th>
+                        <th className="py-2 px-2 text-right font-semibold w-24">Rate</th>
+                        <th className="py-2 px-2 text-right font-semibold w-28">Amount</th>
                         <th className="py-2 px-2 w-8" />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {addNoteForm.items.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-5 text-center text-slate-400 text-[11px]">
+                          <td colSpan={9} className="py-5 text-center text-slate-400 text-[11px]">
                             Pick a Tax Invoice or Order above to fill the items, or click Add Item.
                           </td>
                         </tr>
@@ -1218,6 +1260,12 @@ export default function DeliveryNoteView({
                             <td className="py-1.5 px-2">
                               <input type="number" min="0" step="any" value={it.qty} onChange={(e) => updateItem(idx, { qty: e.target.value })} className="w-full px-2 h-[28px] bg-slate-50 border border-slate-200 rounded text-xs text-right font-mono outline-none focus:bg-white focus:border-[#011635]" />
                             </td>
+                            <td className="py-1.5 px-2">
+                              <input type="number" min="0" step="any" value={it.rate ?? ''} onChange={(e) => updateItem(idx, { rate: e.target.value })} placeholder="0.00" className="w-full px-2 h-[28px] bg-slate-50 border border-slate-200 rounded text-xs text-right font-mono outline-none focus:bg-white focus:border-[#011635]" />
+                            </td>
+                            <td className="py-1.5 px-2 text-right font-mono font-semibold text-slate-800">
+                              {money((parseFloat(it.qty) || 0) * (parseFloat(it.rate) || 0))}
+                            </td>
                             <td className="py-1.5 px-2 text-center">
                               <button type="button" onClick={() => removeItem(idx)} className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove item">
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1228,6 +1276,35 @@ export default function DeliveryNoteView({
                       )}
                     </tbody>
                   </table>
+                </div>
+
+                {/* Totals */}
+                <div className="flex justify-end mt-3">
+                  <div className="w-full sm:w-[320px] text-xs space-y-1.5">
+                    <div className="flex justify-between px-2">
+                      <span className="text-slate-600">Sub Total</span>
+                      <span className="font-mono text-slate-800">AED {money(formSubTotal)}</span>
+                    </div>
+                    <div className="flex justify-between items-center px-2">
+                      <span className="text-slate-600 flex items-center gap-1.5">
+                        VAT
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={addNoteForm.vatRate}
+                          onChange={(e) => setAddNoteForm({ ...addNoteForm, vatRate: e.target.value })}
+                          className="w-14 px-1.5 h-[24px] bg-slate-50 border border-slate-200 rounded text-xs text-right font-mono outline-none focus:bg-white focus:border-[#011635]"
+                        />
+                        %
+                      </span>
+                      <span className="font-mono text-slate-800">AED {money(formVat)}</span>
+                    </div>
+                    <div className="flex justify-between px-3 py-2 rounded-lg bg-slate-100 font-bold text-slate-900">
+                      <span>Total Amount</span>
+                      <span className="font-mono">AED {money(formTotal)}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
