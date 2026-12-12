@@ -31,7 +31,9 @@ import {
   Phone,
   Mail,
   MapPin,
-  Hash
+  Hash,
+  Eye,
+  Star
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -74,6 +76,7 @@ export default function InventoryView() {
   // View Mode: 'list' (inventory table) | 'form' (full-page Add/Edit view)
   const [viewMode, setViewMode] = useState('list');
   const [editingProduct, setEditingProduct] = useState(null); // null = Add, obj = Edit
+  const [viewingProductId, setViewingProductId] = useState(null); // product shown in 'detail' mode
 
   // Quick Adjust & Delete Modals (these remain quick modals)
   const [adjustModalProduct, setAdjustModalProduct] = useState(null);
@@ -492,6 +495,354 @@ export default function InventoryView() {
   // =========================================================================
   // VIEW MODE: FULL-PAGE FORM (Add or Edit Product)
   // =========================================================================
+  const adjustModalElement = adjustModalProduct && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-4 bg-[#003579] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ArrowUpDown className="w-4 h-4 text-emerald-400" />
+                <h3 className="font-bold text-sm">Quick Stock Adjustment</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdjustModalProduct(null)}
+                className="w-7 h-7 rounded-lg hover:bg-white/10 text-white/70 hover:text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmStockAdjust} className="p-5 space-y-4 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="text-[11px] text-slate-500">Selected Product:</div>
+                <div className="font-bold text-slate-900 text-sm">{adjustModalProduct.product_name}</div>
+                <div className="font-mono text-xs font-semibold text-blue-700 mt-0.5">
+                  Code: {adjustModalProduct.product_code}
+                </div>
+                <div className="mt-2 text-xs text-slate-600">
+                  Current Warehouse Stock:{' '}
+                  <strong className="text-slate-900 text-sm">
+                    {adjustModalProduct.quantity} {adjustModalProduct.unit}
+                  </strong>
+                </div>
+              </div>
+
+              {/* Adjust Type */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAdjustType('add')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer border ${
+                    adjustType === 'add'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>Stock IN (Add)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAdjustType('deduct')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer border ${
+                    adjustType === 'deduct'
+                      ? 'bg-rose-50 text-rose-700 border-rose-300'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <MinusCircle className="w-4 h-4" />
+                  <span>Stock OUT (Deduct)</span>
+                </button>
+              </div>
+
+              {/* Quantity */}
+              <div className="space-y-1">
+                <label className="font-bold text-slate-700">
+                  Quantity to {adjustType === 'add' ? 'Add' : 'Deduct'} ({adjustModalProduct.unit})
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Enter quantity"
+                  autoFocus
+                  value={adjustQtyInput}
+                  onChange={(e) => setAdjustQtyInput(e.target.value)}
+                  className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-500"
+                  required
+                />
+              </div>
+
+              {/* Action Buttons Aligned to Right */}
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setAdjustModalProduct(null)}
+                  className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-lg text-xs transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className={`px-5 py-2 text-white font-bold rounded-lg text-xs transition cursor-pointer ${
+                    adjustType === 'add' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
+                >
+                  Confirm {adjustType === 'add' ? 'Stock In' : 'Stock Out'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+
+  // =========================================================================
+  // VIEW MODE: PRODUCT DETAILS (eye icon)
+  // =========================================================================
+  const viewingProduct =
+    viewMode === 'detail' ? products.find((p) => String(p.id) === String(viewingProductId)) : null;
+
+  if (viewMode === 'detail' && viewingProduct) {
+    const p = viewingProduct;
+    const sup = supplierById[p.supplier_id];
+    const contact = contactById[p.supplier_contact_id];
+    const otherContacts = sup ? supplierContacts.filter((c) => c.supplier_id === sup.id && c.id !== contact?.id) : [];
+    const category = categories.find((c) => c.id === p.category_id)?.name || p.category_id;
+    const landedCost = (p.purchase_price || 0) + (p.shipping_cost || 0);
+    const margin = (p.selling_price || 0) - landedCost;
+    const marginPct = p.selling_price ? (margin / p.selling_price) * 100 : 0;
+    const money = (n) =>
+      `AED ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const statusCls =
+      p.status === 'Out of Stock'
+        ? 'bg-rose-50 text-rose-700 border-rose-200'
+        : p.status === 'Low Stock'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    const Row = ({ icon: Icon, label, value, mono }) => (
+      <div className="flex items-start gap-2.5">
+        <Icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</div>
+          <div className={`text-xs font-semibold text-slate-800 break-words whitespace-pre-line ${mono ? 'font-mono' : ''}`}>
+            {value || '—'}
+          </div>
+        </div>
+      </div>
+    );
+
+    return (
+      <div className="space-y-6 animate-in fade-in duration-200 pb-12">
+        <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors cursor-pointer border border-slate-200 shrink-0"
+                title="Back to Inventory"
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-400">Inventory</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-xs font-bold text-blue-700">Product Details</span>
+                </div>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-[#002B66] tracking-tight mt-0.5 truncate">
+                  {p.product_name}
+                </h1>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  <span className="font-mono text-xs font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                    {p.product_code}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                    {category}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusCls}`}>{p.status}</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setAdjustModalProduct(p);
+                  setAdjustQtyInput('');
+                  setAdjustType('add');
+                }}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              >
+                <ArrowUpDown className="w-4 h-4" />
+                <span>Stock In / Out</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenEditForm(p)}
+                className="px-4 py-2.5 rounded-xl bg-[#003579] hover:bg-[#002B66] text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 shadow-sm"
+              >
+                <Edit2 className="w-4 h-4" />
+                <span>Edit Product</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-7 space-y-6">
+            {/* Photos & description */}
+            <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-4">
+              <div className="flex items-center gap-2 text-slate-800 font-bold text-sm border-b border-slate-100 pb-3">
+                <ImageIcon className="w-4 h-4 text-blue-600" />
+                <span>Photos &amp; Description</span>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                {[p.product_image, p.product_image2].map((img, i) => (
+                  <div
+                    key={i}
+                    className="h-44 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden"
+                  >
+                    {img ? (
+                      <img src={img} alt={`${p.product_name} ${i + 1}`} className="w-full h-full object-contain p-2" />
+                    ) : (
+                      <div className="text-center text-slate-400 text-[11px]">
+                        <Boxes className="w-8 h-8 mx-auto stroke-1 mb-1" />
+                        {i === 0 ? 'No main photo' : 'No detail photo'}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                {p.description || <span className="text-slate-400">No description added.</span>}
+              </div>
+            </div>
+
+            {/* Supplier & contact */}
+            <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
+                  <Building2 className="w-4 h-4 text-blue-600" />
+                  <span>Supplier &amp; Contact</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleOpenEditForm(p)}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer"
+                >
+                  <Edit2 className="w-3 h-3" />
+                  <span>{sup ? 'Change Supplier' : 'Link a Supplier'}</span>
+                </button>
+              </div>
+              {sup ? (
+                <div className="space-y-4">
+                  <div className="font-extrabold text-slate-900 text-base">{sup.name}</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Row icon={User} label="Main Contact" value={sup.contact_person} />
+                    <Row icon={Phone} label="Phone" value={sup.phone} />
+                    <Row icon={Mail} label="Email" value={sup.email} />
+                    <Row icon={Hash} label="TRN / VAT" value={sup.trn} mono />
+                  </div>
+                  <Row icon={MapPin} label="Address" value={sup.address} />
+                  {contact && (
+                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 space-y-2">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                        Contact for this product
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <div className="font-bold text-slate-900 text-xs flex items-center gap-1">
+                            {contact.name}
+                            {contact.is_primary && <Star className="w-3 h-3 text-amber-500" />}
+                          </div>
+                          <div className="text-[11px] text-slate-500">{contact.role || 'Contact'}</div>
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                          <Phone className="w-3.5 h-3.5 text-slate-400" /> {contact.phone || '—'}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 break-all">
+                          <Mail className="w-3.5 h-3.5 text-slate-400" /> {contact.email || '—'}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {otherContacts.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                        Other contacts at {sup.name}
+                      </div>
+                      {otherContacts.map((c) => (
+                        <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] text-slate-600">
+                          <span className="font-bold text-slate-800">{c.name}</span>
+                          {c.role && <span>{c.role}</span>}
+                          {c.phone && <span>{c.phone}</span>}
+                          {c.email && <span className="break-all">{c.email}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  <Building2 className="w-8 h-8 mx-auto text-slate-300 mb-2 stroke-1" />
+                  No supplier linked to this product yet.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 space-y-6">
+            {/* Pricing */}
+            <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-3">
+              <div className="flex items-center gap-2 text-slate-800 font-bold text-sm border-b border-slate-100 pb-3">
+                <DollarSign className="w-4 h-4 text-blue-600" />
+                <span>Pricing (AED)</span>
+              </div>
+              {[
+                ['Selling Price', money(p.selling_price), 'text-slate-900 font-extrabold'],
+                ['Purchase Price', money(p.purchase_price), 'text-slate-700'],
+                ['Shipping Cost', money(p.shipping_cost), 'text-slate-700'],
+                ['Landed Cost', money(landedCost), 'text-slate-700'],
+                [
+                  'Margin per Unit',
+                  `${money(margin)} (${marginPct.toFixed(1)}%)`,
+                  margin >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'
+                ]
+              ].map(([label, value, cls]) => (
+                <div key={label} className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500 font-semibold">{label}</span>
+                  <span className={`font-mono ${cls}`}>{value}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Stock */}
+            <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-3">
+              <div className="flex items-center gap-2 text-slate-800 font-bold text-sm border-b border-slate-100 pb-3">
+                <PackageCheck className="w-4 h-4 text-blue-600" />
+                <span>Stock</span>
+              </div>
+              {[
+                ['In Stock', `${p.quantity} ${p.unit}`],
+                ['Low Stock Alert at', `${p.min_stock} ${p.unit}`],
+                ['Stock Value (at cost)', money(landedCost * (p.quantity || 0))],
+                ['Added', p.created_at || '—'],
+                ['Last Updated', p.updated_at || '—']
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between text-xs">
+                  <span className="text-slate-500 font-semibold">{label}</span>
+                  <span className="font-bold text-slate-900">{value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        {adjustModalElement}
+      </div>
+    );
+  }
+
   if (viewMode === 'form') {
     return (
       <div className="space-y-6 animate-in fade-in duration-200 pb-12">
@@ -1473,6 +1824,20 @@ export default function InventoryView() {
                       {/* Actions */}
                       <td className="py-3 px-4 text-center">
                         <div className="flex items-center justify-center gap-1.5">
+                          {/* View Details Button */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setViewingProductId(p.id);
+                              setViewMode('detail');
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-[#003579] text-slate-600 hover:text-white border border-slate-200/80 transition cursor-pointer shadow-2xs"
+                            title="View product details"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+
                           {/* Quick Adjust Button */}
                           <button
                             type="button"
@@ -1531,106 +1896,7 @@ export default function InventoryView() {
       {/* ============================================================== */}
       {/* 4. MODAL: QUICK STOCK IN / OUT ADJUSTMENT                      */}
       {/* ============================================================== */}
-      {adjustModalProduct && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-4 bg-[#003579] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ArrowUpDown className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-bold text-sm">Quick Stock Adjustment</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setAdjustModalProduct(null)}
-                className="w-7 h-7 rounded-lg hover:bg-white/10 text-white/70 hover:text-white flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmStockAdjust} className="p-5 space-y-4 text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="text-[11px] text-slate-500">Selected Product:</div>
-                <div className="font-bold text-slate-900 text-sm">{adjustModalProduct.product_name}</div>
-                <div className="font-mono text-xs font-semibold text-blue-700 mt-0.5">
-                  Code: {adjustModalProduct.product_code}
-                </div>
-                <div className="mt-2 text-xs text-slate-600">
-                  Current Warehouse Stock:{' '}
-                  <strong className="text-slate-900 text-sm">
-                    {adjustModalProduct.quantity} {adjustModalProduct.unit}
-                  </strong>
-                </div>
-              </div>
-
-              {/* Adjust Type */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAdjustType('add')}
-                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer border ${
-                    adjustType === 'add'
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Stock IN (Add)</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setAdjustType('deduct')}
-                  className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer border ${
-                    adjustType === 'deduct'
-                      ? 'bg-rose-50 text-rose-700 border-rose-300'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <MinusCircle className="w-4 h-4" />
-                  <span>Stock OUT (Deduct)</span>
-                </button>
-              </div>
-
-              {/* Quantity */}
-              <div className="space-y-1">
-                <label className="font-bold text-slate-700">
-                  Quantity to {adjustType === 'add' ? 'Add' : 'Deduct'} ({adjustModalProduct.unit})
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Enter quantity"
-                  autoFocus
-                  value={adjustQtyInput}
-                  onChange={(e) => setAdjustQtyInput(e.target.value)}
-                  className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-500"
-                  required
-                />
-              </div>
-
-              {/* Action Buttons Aligned to Right */}
-              <div className="pt-2 flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setAdjustModalProduct(null)}
-                  className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-lg text-xs transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className={`px-5 py-2 text-white font-bold rounded-lg text-xs transition cursor-pointer ${
-                    adjustType === 'add' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-rose-600 hover:bg-rose-700'
-                  }`}
-                >
-                  Confirm {adjustType === 'add' ? 'Stock In' : 'Stock Out'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {adjustModalElement}
 
       {/* ============================================================== */}
       {/* 5. MODAL: DELETE CONFIRMATION                                  */}

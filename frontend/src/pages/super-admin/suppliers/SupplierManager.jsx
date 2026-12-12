@@ -28,12 +28,8 @@ import {
   deleteSupplierContact,
   syncInventoryFromD1
 } from '../../../utils/inventoryStorage';
-import {
-  SupplierFormModal,
-  SupplierContactFormModal,
-  EMPTY_SUPPLIER,
-  EMPTY_SUPPLIER_CONTACT
-} from './SupplierModals';
+import { SupplierContactFormModal, EMPTY_SUPPLIER_CONTACT } from './SupplierModals';
+import SupplierFormPage from './SupplierFormPage';
 
 const fmtAed = (n) =>
   `AED ${(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -136,7 +132,8 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
   const [contactSupplierFilter, setContactSupplierFilter] = useState('ALL');
   const [selectedSupplierId, setSelectedSupplierId] = useState(null);
 
-  const [supplierDraft, setSupplierDraft] = useState(null);
+  // Full-page Add/Edit Supplier: null = closed, {} = new supplier, otherwise the supplier being edited
+  const [formSupplier, setFormSupplier] = useState(null);
   const [contactDraft, setContactDraft] = useState(null);
   const [lockContactSupplier, setLockContactSupplier] = useState(false);
   const [deleteSupplierCandidate, setDeleteSupplierCandidate] = useState(null);
@@ -217,6 +214,11 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const openSupplierForm = (supplier) => {
+    setFormSupplier({ ...supplier });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const openNewContact = (supplierId = '') => {
     if (suppliers.length === 0) {
       toast.error('Add a supplier first, then add its contacts');
@@ -252,11 +254,6 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
 
   const modals = (
     <>
-      <SupplierFormModal
-        draft={supplierDraft}
-        setDraft={setSupplierDraft}
-        onSaved={() => refresh()}
-      />
       <SupplierContactFormModal
         draft={contactDraft}
         setDraft={setContactDraft}
@@ -318,6 +315,7 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
             activeTab={activeTab}
             setActiveTab={(t) => {
               setSelectedSupplierId(null);
+              setFormSupplier(null);
               setActiveTab?.(t);
             }}
             supplierCount={suppliers.length}
@@ -331,6 +329,30 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
 
   const primaryBtn =
     'px-4 py-2.5 rounded-xl bg-[#003579] hover:bg-[#002B66] text-white text-xs font-bold uppercase tracking-wider transition-all cursor-pointer flex items-center gap-2 shadow-sm hover:shadow';
+
+  // =========================================================================
+  // FULL-PAGE ADD / EDIT SUPPLIER
+  // =========================================================================
+  if (formSupplier) {
+    return (
+      <SupplierFormPage
+        key={formSupplier.id || 'new'}
+        supplier={formSupplier.id ? formSupplier : null}
+        suppliers={suppliers}
+        contacts={contacts}
+        products={products}
+        categories={categories}
+        onCancel={() => setFormSupplier(null)}
+        onSaved={(saved) => {
+          setFormSupplier(null);
+          refresh();
+          setSelectedSupplierId(saved.id);
+          setActiveTab?.('Supplier');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+    );
+  }
 
   // =========================================================================
   // SUPPLIER DETAIL VIEW
@@ -371,7 +393,7 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setSupplierDraft({ ...s })}
+                onClick={() => openSupplierForm(s)}
                 className="px-4 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
               >
                 <Edit2 className="w-4 h-4" />
@@ -697,7 +719,7 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
       {pageHeader(
         'Suppliers',
         'Supplier companies, their details, contact people, and the products you buy from them.',
-        <button type="button" onClick={() => setSupplierDraft({ ...EMPTY_SUPPLIER })} className={primaryBtn}>
+        <button type="button" onClick={() => openSupplierForm({})} className={primaryBtn}>
           <Plus className="w-4 h-4" />
           <span>Add Supplier</span>
         </button>
@@ -781,7 +803,7 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
                         </button>
                         <button
                           type="button"
-                          onClick={() => setSupplierDraft({ ...s })}
+                          onClick={() => openSupplierForm(s)}
                           className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 transition-all font-semibold flex items-center gap-1 cursor-pointer text-[11px]"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
