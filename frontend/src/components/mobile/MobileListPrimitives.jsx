@@ -478,7 +478,7 @@ export function MobileSalesBottomNav({ tabs = [], activeSubTab, onSelectTab }) {
       aria-label="Sales Navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(1,22,53,0.08)] px-1.5 py-1.5"
     >
-      <div className="grid grid-cols-5 gap-1">
+      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.max(1, tabs.length)}, minmax(0, 1fr))` }}>
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive =
@@ -490,7 +490,8 @@ export function MobileSalesBottomNav({ tabs = [], activeSubTab, onSelectTab }) {
             (tab.id === 'Sales Order' &&
               (activeSubTab === 'Sales Order' || activeSubTab === 'Order')) ||
             (tab.id === 'Tax Invoice' &&
-              (activeSubTab === 'Tax Invoice' || activeSubTab === 'Invoice'));
+              (activeSubTab === 'Tax Invoice' || activeSubTab === 'Invoice')) ||
+            (tab.id === 'Delivery Note' && activeSubTab === 'Delivery Notes');
 
           return (
             <button
@@ -509,7 +510,7 @@ export function MobileSalesBottomNav({ tabs = [], activeSubTab, onSelectTab }) {
                 }`}
               />
               <span className="text-[10px] font-bold leading-tight truncate max-w-full">
-                {tab.label}
+                {tab.id === 'Delivery Note' ? 'Delivery' : tab.label}
               </span>
             </button>
           );

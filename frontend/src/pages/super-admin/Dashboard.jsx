@@ -169,6 +169,22 @@ export default function SuperAdminDashboard({
   const [orders, setOrders] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [receipts, setReceipts] = useState([]);
+  // Delivery notes have no backend table yet, so they are kept in this browser.
+  const [deliveryNotes, setDeliveryNotes] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('alzaydan_delivery_notes') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('alzaydan_delivery_notes', JSON.stringify(deliveryNotes));
+    } catch {
+      /* storage full or unavailable */
+    }
+  }, [deliveryNotes]);
   const [salesTransactions, setSalesTransactions] = useState([]);
 
   // Load all live company records from Cloudflare D1 on mount
@@ -590,6 +606,8 @@ export default function SuperAdminDashboard({
               setInvoices={setInvoices}
               receipts={receipts}
               setReceipts={setReceipts}
+              deliveryNotes={deliveryNotes}
+              setDeliveryNotes={setDeliveryNotes}
               employees={employees}
               customers={customers}
               leads={leads}

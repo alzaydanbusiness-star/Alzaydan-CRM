@@ -18,9 +18,30 @@ import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 
+const todayDdMmYyyy = () => {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+};
+
+const orderNoOf = (o) => String(o?.orderNo || o?.orderNumber || '').trim();
+const invoiceNoOf = (i) => String(i?.invoiceNo || i?.invoiceNumber || '').trim();
+
+/** Next CTDN# number after the highest one already used. */
+const nextDeliveryNumber = (notes) => {
+  const max = (notes || []).reduce((m, n) => {
+    const num = parseInt(String(n?.number || '').replace(/^\D+/, ''), 10);
+    return Number.isFinite(num) && num > m ? num : m;
+  }, 1093);
+  return `CTDN#${max + 1}`;
+};
+
 export default function DeliveryNoteView({
   employees = [],
-  customers = []
+  customers = [],
+  orders = [],
+  invoices = [],
+  deliveryNotes: deliveryNotesProp,
+  setDeliveryNotes: setDeliveryNotesProp
 }) {
   // Filter States
   const [filterOwner, setFilterOwner] = useState('All Owners');
@@ -77,15 +98,26 @@ export default function DeliveryNoteView({
     return names.length > 0 ? names : ['Super Admin'];
   }, [availableUsers]);
 
-  // Live Delivery Notes (Clean state with 0 mock data)
-  const [deliveryNotes, setDeliveryNotes] = useState([]);
+  // Delivery Notes: kept by the parent (so they survive tab switches) when it passes them in.
+  const [localNotes, setLocalNotes] = useState([]);
+  const deliveryNotes = Array.isArray(deliveryNotesProp) ? deliveryNotesProp : localNotes;
+  const setDeliveryNotes = setDeliveryNotesProp || setLocalNotes;
+
+  const orderOptions = useMemo(
+    () => (orders || []).map((o) => ({ no: orderNoOf(o), label: [orderNoOf(o), o.customer || o.customerName].filter(Boolean).join(' - '), rec: o })).filter((o) => o.no),
+    [orders]
+  );
+  const invoiceOptions = useMemo(
+    () => (invoices || []).map((i) => ({ no: invoiceNoOf(i), label: [invoiceNoOf(i), i.customer || i.customerName].filter(Boolean).join(' - '), rec: i })).filter((i) => i.no),
+    [invoices]
+  );
 
   // Full Add Delivery Note Form State (Matching Reference Image 1 Exactly)
   const [addNoteForm, setAddNoteForm] = useState({
     owner: defaultOwner,
     type: 'Customer Delivery Note',
-    deliveryNumber: 'CTDN#1094',
-    date: '16-11-2026',
+    deliveryNumber: nextDeliveryNumber(deliveryNotesProp),
+    date: todayDdMmYyyy(),
     order: '',
     orderName: '',
     orderNumber: '',
@@ -152,35 +184,46 @@ export default function DeliveryNoteView({
       return;
     }
 
+    // Customer and items come from the selected sales order, else the selected invoice.
+    const orderNo = addNoteForm.orderNumber || addNoteForm.order || '';
+    const orderRec = orderOptions.find((o) => o.no === orderNo)?.rec;
+    const invoiceRec = invoiceOptions.find((i) => i.no === addNoteForm.invoice)?.rec;
+    const source = orderRec || invoiceRec || null;
+    const sourceItems = Array.isArray(source?.products) ? source.products : [];
+    const items = sourceItems.length > 0
+      ? sourceItems.map((p) => ({
+          name: p.itemName || p.name || 'Item',
+          code: p.itemCode || '',
+          description: p.description || '',
+          qty: parseFloat(p.quantity) || 1,
+          unit: p.uom || p.unit || 'Nos'
+        }))
+      : [{ name: addNoteForm.orderName || 'Goods as per order', qty: 1, unit: 'Lot' }];
+
     const newNote = {
       id: Date.now(),
       owner: addNoteForm.owner || defaultOwner,
-      number: addNoteForm.deliveryNumber.trim() || `CTDN#${1094 + deliveryNotes.length}`,
-      date: addNoteForm.date || '16-11-2026',
-      customer: addNoteForm.receivedBy || (customers[0]?.name || 'Commercial Client'),
-      order: addNoteForm.orderNumber || addNoteForm.order || 'SO-2026-4402',
-      invoice: addNoteForm.invoice || 'INV-2026-0891',
+      number: addNoteForm.deliveryNumber.trim() || nextDeliveryNumber(deliveryNotes),
+      date: addNoteForm.date || todayDdMmYyyy(),
+      customer: source?.customer || source?.customerName || '',
+      customerTrn: source?.trn || source?.customerTrn || '',
+      customerAddress: source?.customerAddress || '',
+      order: orderNo,
+      invoice: addNoteForm.invoice || '',
       type: addNoteForm.type,
-      location: addNoteForm.location
-        ? `${addNoteForm.location}, ${addNoteForm.stateRegion}`
-        : `${addNoteForm.stateRegion}, UAE`,
-      receivedBy: addNoteForm.receivedBy || 'Site Engineer',
+      location: [addNoteForm.location, addNoteForm.stateRegion].filter(Boolean).join(', '),
+      receivedBy: addNoteForm.receivedBy,
       contactNumber: addNoteForm.contactNumber,
       reference: addNoteForm.reference,
       remarks: addNoteForm.remarks,
       lpo: addNoteForm.lpo,
       lpoDate: addNoteForm.lpoDate,
       store: addNoteForm.store,
-      rawCost: 3500,
-      cost: 'AED 3,500',
+      approvedBy: addNoteForm.approvedBy,
+      cost: source ? String(source.amount ?? source.rawAmount ?? source.total ?? '') : '',
       costUpdate: addNoteForm.updateMaterialCost ? 'Updated' : 'Pending',
       status: 'Delivered',
-      items: [
-        { name: addNoteForm.orderName || 'Commercial Equipment & Parts', qty: 1, unit: 'Lot' }
-      ],
-      gatePassNo: `GP-${Math.floor(10000 + Math.random() * 90000)}`,
-      vehicleNo: 'AUH-B-77419',
-      driverName: 'Muhammad Siddique'
+      items
     };
 
     setDeliveryNotes([newNote, ...deliveryNotes]);
@@ -190,7 +233,7 @@ export default function DeliveryNoteView({
     // Bump sequence for next time
     setAddNoteForm((prev) => ({
       ...prev,
-      deliveryNumber: `CTDN#${1095 + deliveryNotes.length}`,
+      deliveryNumber: nextDeliveryNumber([newNote, ...deliveryNotes]),
       orderName: '',
       orderNumber: '',
       receivedBy: '',
@@ -252,10 +295,9 @@ export default function DeliveryNoteView({
                 className="w-full h-10 px-3.5 pr-9 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 appearance-none cursor-pointer transition-all"
               >
                 <option value="Select Order">Select Order</option>
-                <option value="SO-2026-4402">SO-2026-4402</option>
-                <option value="SO-2026-4401">SO-2026-4401</option>
-                <option value="SO-2026-4390">SO-2026-4390</option>
-                <option value="SO-2026-4385">SO-2026-4385</option>
+                {[...new Set([...orderOptions.map((o) => o.no), ...deliveryNotes.map((n) => n.order).filter(Boolean)])].map((no) => (
+                  <option key={no} value={no}>{no}</option>
+                ))}
               </select>
               <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
             </div>
@@ -274,9 +316,9 @@ export default function DeliveryNoteView({
                 className="w-full h-10 px-3.5 pr-9 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-hidden focus:border-blue-500 focus:ring-2 focus:ring-blue-100 appearance-none cursor-pointer transition-all"
               >
                 <option value="Select Invoice">Select Invoice</option>
-                <option value="INV-2026-0891">INV-2026-0891</option>
-                <option value="INV-2026-0888">INV-2026-0888</option>
-                <option value="INV-2026-0844">INV-2026-0844</option>
+                {[...new Set([...invoiceOptions.map((i) => i.no), ...deliveryNotes.map((n) => n.invoice).filter(Boolean)])].map((no) => (
+                  <option key={no} value={no}>{no}</option>
+                ))}
               </select>
               <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-3 pointer-events-none" />
             </div>
@@ -425,9 +467,9 @@ export default function DeliveryNoteView({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-600 text-[11px]">{note.order}</td>
-                    <td className="py-3.5 px-4 text-slate-600 text-[11px]">Main Warehouse</td>
+                    <td className="py-3.5 px-4 text-slate-600 text-[11px]">{note.store || '—'}</td>
                     <td className="py-3.5 px-4 text-right">
-                      <span className="font-mono font-bold text-slate-900 text-xs">{note.cost}</span>
+                      <span className="font-mono font-bold text-slate-900 text-xs">{note.cost || '—'}</span>
                     </td>
                     <td className="py-3.5 px-4 text-center">
                       <span className="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -631,20 +673,22 @@ export default function DeliveryNoteView({
                         value={addNoteForm.order}
                         onChange={(e) => {
                           const val = e.target.value;
+                          const rec = orderOptions.find((o) => o.no === val)?.rec;
                           setAddNoteForm({
                             ...addNoteForm,
                             order: val,
                             orderNumber: val,
-                            orderName: val ? `${val} Commercial Delivery` : ''
+                            orderName: rec ? String(rec.name || rec.orderName || rec.opportunity || rec.customer || '') : '',
+                            lpo: addNoteForm.lpo || rec?.lpoNumber || '',
+                            lpoDate: addNoteForm.lpoDate || rec?.lpoDate || ''
                           });
                         }}
                         className="w-full px-2.5 pr-7 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635] cursor-pointer"
                       >
                         <option value="">Select Order</option>
-                        <option value="SO-2026-4402">SO-2026-4402 - Commercial Port Cold Storage</option>
-                        <option value="SO-2026-4401">SO-2026-4401 - Emirates Steel Project</option>
-                        <option value="SO-2026-4390">SO-2026-4390 - SAIF Server Room Chillers</option>
-                        <option value="CTSO#3954">CTSO#3954 - JAFZA Cold Chain Logistics</option>
+                        {orderOptions.map((o) => (
+                          <option key={o.no} value={o.no}>{o.label}</option>
+                        ))}
                       </select>
                       <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
@@ -705,10 +749,9 @@ export default function DeliveryNoteView({
                         className="w-full px-2.5 pr-7 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635] cursor-pointer"
                       >
                         <option value="">Select Invoice</option>
-                        <option value="INV-2026-0891">INV-2026-0891</option>
-                        <option value="INV-2026-0888">INV-2026-0888</option>
-                        <option value="INV-2026-0844">INV-2026-0844</option>
-                        <option value="CTINV#15259">CTINV#15259</option>
+                        {invoiceOptions.map((i) => (
+                          <option key={i.no} value={i.no}>{i.label}</option>
+                        ))}
                       </select>
                       <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>

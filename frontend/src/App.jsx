@@ -37,7 +37,7 @@ export default function App() {
           <Route path="/sales/invoice" element={<ProtectedRoute><SuperAdminDashboard initialNav="Sales" initialSalesSubTab="Tax Invoice" /></ProtectedRoute>} />
           <Route path="/sales/invoices" element={<ProtectedRoute><SuperAdminDashboard initialNav="Sales" initialSalesSubTab="Tax Invoice" /></ProtectedRoute>} />
           <Route path="/sales/receipts" element={<ProtectedRoute><SuperAdminDashboard initialNav="Sales" initialSalesSubTab="Receipt" /></ProtectedRoute>} />
-          <Route path="/sales/delivery-notes" element={<ProtectedRoute><SuperAdminDashboard initialNav="Sales" initialSalesSubTab="Receipt" /></ProtectedRoute>} />
+          <Route path="/sales/delivery-notes" element={<ProtectedRoute><SuperAdminDashboard initialNav="Sales" initialSalesSubTab="Delivery Note" /></ProtectedRoute>} />
           <Route path="/leads" element={<ProtectedRoute><SuperAdminDashboard initialNav="Leads" /></ProtectedRoute>} />
           <Route path="/customers" element={<ProtectedRoute><SuperAdminDashboard initialNav="Customers" initialCustomerSubTab="Customer" /></ProtectedRoute>} />
           <Route path="/customers/contacts" element={<ProtectedRoute><SuperAdminDashboard initialNav="Customers" initialCustomerSubTab="Contact" /></ProtectedRoute>} />
