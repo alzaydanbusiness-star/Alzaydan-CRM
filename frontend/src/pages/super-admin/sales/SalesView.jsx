@@ -4,7 +4,8 @@ import {
   FileText,
   ThumbsUp,
   ReceiptText,
-  BadgeDollarSign
+  BadgeDollarSign,
+  Truck
 } from 'lucide-react';
 
 import OpportunityView from './OpportunityView';
@@ -12,6 +13,7 @@ import CommercialOfferView from './CommercialOfferView';
 import SalesOrderView from './SalesOrderView';
 import TaxInvoiceView from './TaxInvoiceView';
 import ReceiptView from './ReceiptView';
+import DeliveryNoteView from './DeliveryNoteView';
 import { MobileSalesBottomNav } from '../../../components/mobile/MobileListPrimitives';
 
 export default function SalesView({
@@ -27,6 +29,8 @@ export default function SalesView({
   setInvoices = null,
   receipts = [],
   setReceipts = null,
+  deliveryNotes = [],
+  setDeliveryNotes = null,
   employees = [],
   customers = [],
   leads = [],
@@ -47,13 +51,15 @@ export default function SalesView({
   const countSalesOrders = orders.length;
   const countTaxInvoices = invoices.length;
   const countReceipts = receipts.length;
+  const countDeliveryNotes = deliveryNotes.length;
 
   const salesTabs = [
     { id: 'Opportunity', label: 'Opportunity', count: countOpp, icon: KeyRound },
     { id: 'Quotation', label: 'Quotation', count: countCommercialOffers, icon: FileText },
     { id: 'Sales Order', label: 'Sales Order', count: countSalesOrders, icon: ThumbsUp },
     { id: 'Tax Invoice', label: 'Tax Invoice', count: countTaxInvoices, icon: ReceiptText },
-    { id: 'Receipt', label: 'Receipt', count: countReceipts, icon: BadgeDollarSign }
+    { id: 'Receipt', label: 'Receipt', count: countReceipts, icon: BadgeDollarSign },
+    { id: 'Delivery Note', label: 'Delivery Note', count: countDeliveryNotes, icon: Truck }
   ];
 
   const handleSelectSalesTab = (tabId) => {
@@ -76,7 +82,8 @@ export default function SalesView({
               activeSubTab === tab.id ||
               (tab.id === 'Quotation' && (activeSubTab === 'Commercial Offers' || activeSubTab === 'Quotation' || activeSubTab === 'Quotations')) ||
               (tab.id === 'Sales Order' && (activeSubTab === 'Sales Order' || activeSubTab === 'Order')) ||
-              (tab.id === 'Tax Invoice' && (activeSubTab === 'Tax Invoice' || activeSubTab === 'Invoice'));
+              (tab.id === 'Tax Invoice' && (activeSubTab === 'Tax Invoice' || activeSubTab === 'Invoice')) ||
+              (tab.id === 'Delivery Note' && activeSubTab === 'Delivery Notes');
 
             return (
               <button
@@ -191,6 +198,21 @@ export default function SalesView({
           setReceipts={setReceipts}
           resetKey={resetKey}
           onViewModeChange={setChildViewMode}
+        />
+      )}
+
+      {/* ============================================================== */}
+      {/* 6. DELIVERY NOTE UI                                            */}
+      {/* ============================================================== */}
+      {(activeSubTab === 'Delivery Note' || activeSubTab === 'Delivery Notes') && (
+        <DeliveryNoteView
+          key={`dn-${resetKey}`}
+          employees={employees}
+          customers={customers}
+          orders={orders}
+          invoices={invoices}
+          deliveryNotes={deliveryNotes}
+          setDeliveryNotes={setDeliveryNotes}
         />
       )}
 
