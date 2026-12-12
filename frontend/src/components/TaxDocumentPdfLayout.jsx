@@ -71,16 +71,20 @@ export function CompanyStamp({ company, size = 116 }) {
       <text fill="currentColor" fontSize="12" fontWeight="700" fontFamily={FONT} letterSpacing="2">
         <textPath href={`#${uid}-bot`} startOffset="50%" textAnchor="middle">{`★ ${bottom} ★`}</textPath>
       </text>
-      <foreignObject x="52" y="68" width="96" height="64">
-        <AlZaydanLogo className="w-full h-full" color={BRAND} />
-      </foreignObject>
+      <svg x="62" y="66" width="76" height="43" viewBox="740 920 1980 1110" fill="currentColor">
+        <path d="M 753.70 2012.73 L 1351.27 1231.30 L 1723.56 1231.25 L 1125.23 2012.73 Z" />
+        <path d="M 1356.67 1717.51 L 1508.05 2012.73 L 2052.41 2013.63 L 1902.16 1718.27 Z" />
+        <path d="M 1580.90 935.83 L 2129.62 2013.44 L 2460.75 2013.63 L 2061.87 1231.77 L 2483.79 1232.06 L 2710.30 937.54 Z" />
+      </svg>
+      <text x="100" y="126" textAnchor="middle" fill="currentColor" fontSize="15" fontWeight="800" fontFamily={FONT} letterSpacing="0.5">AL ZAYDAN</text>
+      <text x="100" y="138" textAnchor="middle" fill="currentColor" fontSize="6.5" fontWeight="700" fontFamily={FONT} letterSpacing="1.2">INTERNATIONAL FZE</text>
     </svg>
   );
 }
 
 function SignatureBlock({ company, preparedBy, receivedBy, isDelivery }) {
   return (
-    <div className="flex justify-between items-end mt-6 text-[12px]" style={{ color: INK, breakInside: 'avoid' }}>
+    <div className="flex justify-between items-end mt-6 text-[12px] alz-avoid-break" style={{ color: INK }}>
       <div>
         <div className="text-[11px] font-semibold uppercase text-[#333] mb-1">For {company.name}</div>
         <CompanyStamp company={company} />
@@ -88,10 +92,10 @@ function SignatureBlock({ company, preparedBy, receivedBy, isDelivery }) {
         <div className="text-[13px] mt-1">Authorized Signature</div>
       </div>
       {isDelivery && (
-        <div className="text-right">
-          <div className="text-[11px] font-semibold uppercase text-[#333]">Received in good condition</div>
-          <div className="font-semibold pt-12 min-h-[1.2em]">{receivedBy || ' '}</div>
-          <div className="border-t border-[#999] mt-1 pt-1 text-[13px] min-w-[200px]">Name, Signature &amp; Stamp</div>
+        <div className="text-right text-[#555]">
+          <div className="text-[10.5px] uppercase tracking-wide">Received in good condition</div>
+          <div className="text-[12px] pt-10 min-h-[1.2em] text-[#111]">{receivedBy || '\u00A0'}</div>
+          <div className="border-t border-[#bbb] mt-1 pt-1 text-[11px] min-w-[190px]">Name, Signature &amp; Stamp</div>
         </div>
       )}
     </div>
@@ -118,6 +122,7 @@ export function referenceLayoutPrintCss(company) {
       .alz-pdf-root, .alz-pdf-root > main {
         position: static !important; overflow: visible !important; height: auto !important; display: block !important;
       }
+      .alz-avoid-break { break-inside: avoid; }
       #alzaydan-printable-doc { padding: 0 14mm !important; min-height: 0 !important; font-family: ${FONT}; }
       @page {
         size: A4 portrait;
@@ -132,7 +137,7 @@ export function referenceLayoutPrintCss(company) {
 function Header({ title, docNumber, balanceDue }) {
   return (
     <div className="flex justify-between items-start" style={{ color: INK }}>
-      <div className="pt-6">
+      <div className="pt-8">
         <AlZaydanLogo className="w-[170px] h-auto" color={BRAND} />
       </div>
       <div className="text-right">
@@ -187,7 +192,7 @@ export function TaxInvoiceLayout({ ctx }) {
   const images = [data.productImage1 || data.productImages?.[0], data.productImage2 || data.productImages?.[1]].filter(Boolean);
 
   return (
-    <div className="flex flex-col h-full text-[12px]" style={{ fontFamily: FONT, color: INK }}>
+    <div className="text-[12px]" style={{ fontFamily: FONT, color: INK }}>
       <Header title="Tax Invoice" docNumber={docNumber} balanceDue={`${cur} ${fmt(rawBal)}`} />
 
       <div className="mt-6">
@@ -228,7 +233,7 @@ export function TaxInvoiceLayout({ ctx }) {
         </thead>
         <tbody>
           {lines.map(({ p, q, pr, taxable, tax, amount }, idx) => (
-            <tr key={p.id || idx} className="border-b border-[#ccc] align-top" style={{ breakInside: 'avoid' }}>
+            <tr key={p.id || idx} className="border-b border-[#ccc] align-top alz-avoid-break">
               <td className="py-3 px-2 text-center">{idx + 1}</td>
               <td className="py-3 px-2">
                 <div className="flex gap-2 items-start">
@@ -279,7 +284,7 @@ export function TaxInvoiceLayout({ ctx }) {
       </table>
 
       {/* Totals */}
-      <div className="flex justify-between gap-6 mt-2" style={{ breakInside: 'avoid' }}>
+      <div className="flex justify-between gap-6 mt-2 alz-avoid-break">
         <div className="flex-1 pt-3">
           {images.length > 0 && (
             <div className="mb-3">
@@ -312,7 +317,7 @@ export function TaxInvoiceLayout({ ctx }) {
       </div>
 
       {/* Tax summary */}
-      <div className="mt-8" style={{ breakInside: 'avoid' }}>
+      <div className="mt-8 alz-avoid-break">
         <div className="text-[13px] mb-1.5">Tax Summary</div>
         <table className="w-full border-collapse text-[12px]">
           <thead>
@@ -338,16 +343,14 @@ export function TaxInvoiceLayout({ ctx }) {
       </div>
 
       {/* Notes */}
-      <div className="mt-8" style={{ breakInside: 'avoid' }}>
+      <div className="mt-8 alz-avoid-break">
         <div className="text-[13px]">Notes</div>
         <div className="text-[11px] mt-1 whitespace-pre-line">{notes || 'Thanks for your business.'}</div>
       </div>
 
       <SignatureBlock company={company} preparedBy={preparedBy} />
 
-      <div className="mt-auto">
-        <ScreenFooter company={company} />
-      </div>
+      <ScreenFooter company={company} />
     </div>
   );
 }
@@ -399,15 +402,20 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
     ['Driver', cleanField(data.driverName)]
   ].filter(([, v]) => v);
 
+  // Reference layout shows only Date and VAT No. on the right; the other delivery
+  // details stay on the PDF but as a small grey line so the page reads the same.
+  const mainMeta = meta.filter(([k]) => k === 'Date' || k === 'VAT No.');
+  const extraMeta = meta.filter(([k]) => k !== 'Date' && k !== 'VAT No.');
+
   return (
-    <div className="flex flex-col h-full text-[12px]" style={{ fontFamily: FONT, color: INK }}>
+    <div className="text-[12px]" style={{ fontFamily: FONT, color: INK }}>
       <Header title="Delivery Note" docNumber={number} />
 
-      <div className="mt-6">
+      <div className="mt-8">
         <CompanyBlock company={company} />
       </div>
 
-      <div className="flex justify-between items-end gap-8 mt-6">
+      <div className="flex justify-between items-end gap-8 mt-8">
         <div className="leading-[1.45]">
           <div className="text-[13px] text-[#333]">Bill To</div>
           <div className="font-bold uppercase">{customer}</div>
@@ -418,46 +426,61 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
             <>
               <div className="text-[13px] text-[#333] mt-4">Delivery To</div>
               {location && <div>{location}</div>}
-              {contactNumber && <div>Contact Number : {contactNumber}</div>}
-              {receivedBy && <div>Received By : {receivedBy}</div>}
+              {contactNumber && <div>{contactNumber}</div>}
+              {receivedBy && <div className="text-[11px] text-[#555]">Attn: {receivedBy}</div>}
             </>
           )}
         </div>
-        <MetaRows rows={meta} />
+        <MetaRows rows={mainMeta} />
       </div>
 
-      <table className="w-full mt-6 border-collapse text-[12px]">
+      {extraMeta.length > 0 && (
+        <div className="mt-3 text-[10.5px] text-[#666] leading-relaxed">
+          {extraMeta.map(([k, v], i) => (
+            <span key={k}>
+              {i > 0 && <span className="mx-1.5 text-[#bbb]">|</span>}
+              {k}: <span className="text-[#333]">{v}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <table className="w-full mt-4 border-collapse text-[12px]">
         <thead>
           <tr className="text-white" style={{ background: INK, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
             <th className="py-2.5 px-2 w-10 text-center font-normal">#</th>
             <th className="py-2.5 px-2 text-left font-normal">Item &amp; Description</th>
-            <th className="py-2.5 px-2 text-center font-normal w-20">Unit</th>
-            <th className="py-2.5 px-2 text-right font-normal w-20">Qty</th>
+            <th className="py-2.5 px-2 text-right font-normal w-24">Qty</th>
           </tr>
         </thead>
         <tbody>
           {items.length === 0 ? (
             <tr className="border-b border-[#ccc]">
-              <td colSpan={4} className="py-4 px-2 text-center text-[#777]">No items</td>
+              <td colSpan={3} className="py-4 px-2 text-center text-[#777]">No items</td>
             </tr>
           ) : (
             items.map((it, idx) => (
-              <tr key={idx} className="border-b border-[#ccc] align-top" style={{ breakInside: 'avoid' }}>
+              <tr key={idx} className="border-b border-[#ccc] align-top alz-avoid-break">
                 <td className="py-3 px-2 text-center">{idx + 1}</td>
                 <td className="py-3 px-2">
                   <div>{it.name}</div>
-                  {it.code && <div className="text-[10.5px] text-[#555]">Code: {it.code}</div>}
-                  {it.description && <div className="text-[10.5px] text-[#555]">{it.description}</div>}
+                  {(it.code || it.description) && (
+                    <div className="text-[10.5px] text-[#666]">
+                      {[it.code && `Code: ${it.code}`, it.description].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
                 </td>
-                <td className="py-3 px-2 text-center">{it.unit}</td>
-                <td className="py-3 px-2 text-right">{fmt(it.qty)}</td>
+                <td className="py-3 px-2 text-right">
+                  {fmt(it.qty)}
+                  <div className="text-[10px] text-[#666]">{it.unit}</div>
+                </td>
               </tr>
             ))
           )}
         </tbody>
       </table>
 
-      <div className="mt-6" style={{ breakInside: 'avoid' }}>
+      <div className="mt-12 alz-avoid-break">
         <div className="text-[13px]">Notes</div>
         {remarks && <div className="text-[11px] mt-1 whitespace-pre-line">{remarks}</div>}
         <div className="text-[11px] mt-1">Thanks for your business.</div>
@@ -465,9 +488,7 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
 
       <SignatureBlock company={company} preparedBy={preparedBy} receivedBy={receivedBy} isDelivery />
 
-      <div className="mt-auto">
-        <ScreenFooter company={company} />
-      </div>
+      <ScreenFooter company={company} />
     </div>
   );
 }
