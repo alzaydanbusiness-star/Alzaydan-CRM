@@ -3,6 +3,7 @@ import { Printer, Download, X, ZoomIn, ZoomOut, FileText } from 'lucide-react';
 import { AlZaydanCrest } from './AlZaydanLogo';
 import { getCompanyProfile } from '../utils/systemSettings';
 import useCompanyProfile from '../utils/useCompanyProfile';
+import { TaxInvoiceLayout, DeliveryNoteLayout, referenceLayoutPrintCss } from './TaxDocumentPdfLayout';
 
 /**
  * Converts numeric AED amount to proper English words format
@@ -179,6 +180,10 @@ export default function CommercialDocumentPdfModal({
 
   // Extract reference number & filename
   const isDelivery = docType === 'DELIVERY NOTE' || docType === 'DELIVERY_NOTE';
+  // The new layout is only for documents opened as a Tax Invoice or Delivery Note,
+  // so receipts or orders that carry an invoice number keep their own layout.
+  const isTaxInvoiceDoc = docType === 'TAX INVOICE' || docType === 'TAX_INVOICE' || docType === 'INVOICE';
+  const useNewLayout = isTaxInvoiceDoc || isDelivery;
 
   const docNumber =
     (isDelivery ? data.deliveryNumber || data.number : '') ||
@@ -248,6 +253,15 @@ export default function CommercialDocumentPdfModal({
           }
         ];
 
+  // Values shared with the Tax Invoice / Delivery Note layout (TaxDocumentPdfLayout.jsx).
+  const layoutCtx = {
+    company, data, docNumber, docDate, dueDate, preparedBy, customerName, customerLocation, customerCity,
+    customerEmail, customerTrn, contactPerson, contactMobile, customFields: customFields.map((f) => ({ label: cleanField(f.label), value: cleanField(f.value) })),
+    paymentLocation, invoiceType, refNumber, lpoNumber, lpoDate, paymentStatus, rawAdv, rawBal, notes,
+    productsList, discountLabel, gross, disc, netAmt, vatRate, vatAmt, adj, totalAmt,
+    amountInWords: numberToAEDWords(totalAmt)
+  };
+
   const handleZoomIn = () => setZoomLevel((prev) => Math.min(140, prev + 10));
   const handleZoomOut = () => setZoomLevel((prev) => Math.max(70, prev - 10));
   const handleResetZoom = () => setZoomLevel(100);
@@ -257,7 +271,7 @@ export default function CommercialDocumentPdfModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#323639] flex flex-col overflow-hidden animate-in fade-in duration-150">
+    <div className="alz-pdf-root fixed inset-0 z-50 bg-[#323639] flex flex-col overflow-hidden animate-in fade-in duration-150">
       {/* Dynamic CSS Print Media Rule strictly isolating the A4 page for 1:1 true print */}
       <style>{`
         @media print {
@@ -288,6 +302,7 @@ export default function CommercialDocumentPdfModal({
           }
         }
       `}</style>
+      {useNewLayout && <style>{referenceLayoutPrintCss(company)}</style>}
 
       {/* TOP PDF VIEWER TOOLBAR (Authentic Chrome PDF Reader Top Bar matching Image 2) */}
       <header className="h-12 bg-[#2a2d30] border-b border-[#1f2124] text-white flex items-center justify-between px-3 sm:px-6 shrink-0 select-none print:hidden z-10 shadow-md">
@@ -382,6 +397,14 @@ export default function CommercialDocumentPdfModal({
           }}
           className="w-full max-w-[210mm] min-h-[297mm] bg-white p-8 sm:p-14 shadow-[0_0_25px_rgba(0,0,0,0.45)] text-slate-800 flex flex-col justify-between print:shadow-none print:p-0 print:m-0 print:max-w-none print:w-full print:rounded-none shrink-0"
         >
+          {useNewLayout ? (
+            isDelivery ? (
+              <DeliveryNoteLayout ctx={layoutCtx} cleanField={cleanField} />
+            ) : (
+              <TaxInvoiceLayout ctx={layoutCtx} />
+            )
+          ) : (
+          <>
           {/* Top Half of A4 Page */}
           <div className="space-y-6">
             {/* 1. TOP HEADER: Logo & Address (Left), Title (Center), Contact Info (Right) */}
@@ -452,10 +475,6 @@ export default function CommercialDocumentPdfModal({
               </div>
             </div>
 
-            {isDelivery ? (
-              <DeliveryNoteBody data={data} />
-            ) : (
-            <>
             {/* 2. SECTION: | To / Bill To and | Document Details with Al Zaydan Corporate Blue Bar (#16477A) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 py-2 text-xs">
               {/* Left Column: To / Bill To */}
@@ -754,8 +773,6 @@ export default function CommercialDocumentPdfModal({
                 {numberToAEDWords(totalAmt)}
               </div>
             </div>
-            </>
-            )}
           </div>
 
           {/* Bottom Half of A4 Page: Signatory Section & Page Number Footer */}
@@ -773,137 +790,15 @@ export default function CommercialDocumentPdfModal({
                 </div>
               </div>
 
-              {isDelivery && (
-                <div className="space-y-1 text-right">
-                  <div className="font-bold text-slate-900 uppercase">Received in good condition</div>
-                  <div className="text-[#011635] font-bold pt-12">
-                    {cleanField(data.receivedBy) || '\u00A0'}
-                  </div>
-                  <div className="text-[10.5px] text-slate-400">Name, Signature &amp; Stamp</div>
-                </div>
-              )}
-
-              <div className={`text-right text-[11px] text-slate-400 ${isDelivery ? 'hidden' : ''}`}>
+              <div className="text-right text-[11px] text-slate-400">
                 Page 1 of 1
               </div>
             </div>
           </div>
+          </>
+          )}
         </article>
       </main>
     </div>
-  );
-}
-
-/**
- * Delivery Note body: delivery details and an item / quantity table.
- * A delivery note carries no prices, VAT or totals.
- */
-function DeliveryNoteBody({ data }) {
-  const items = (Array.isArray(data.items) && data.items.length > 0
-    ? data.items
-    : Array.isArray(data.products) ? data.products : []
-  ).map((it) => ({
-    name: cleanField(it.name || it.itemName) || 'Item',
-    description: cleanField(it.description),
-    code: cleanField(it.itemCode || it.code),
-    unit: cleanField(it.unit || it.uom) || 'Nos',
-    qty: it.qty ?? it.quantity ?? 1
-  }));
-
-  const leftRows = [
-    ['Customer', cleanField(data.customer || data.customerName) || '—'],
-    ['Delivery Location', cleanField(data.location)],
-    ['Contact Number', cleanField(data.contactNumber)],
-    ['Received By', cleanField(data.receivedBy)]
-  ].filter(([, v]) => v);
-
-  const rightRows = [
-    ['Delivery No.', cleanField(data.number || data.deliveryNumber)],
-    ['Date', cleanField(data.date)],
-    ['Type', cleanField(data.type)],
-    ['Sales Order', cleanField(data.order)],
-    ['Tax Invoice', cleanField(data.invoice)],
-    ['LPO No.', cleanField(data.lpo || data.lpoNumber)],
-    ['LPO Date', cleanField(data.lpoDate)],
-    ['Reference', cleanField(data.reference)],
-    ['Store', cleanField(data.store)],
-    ['Gate Pass No.', cleanField(data.gatePassNo)],
-    ['Vehicle No.', cleanField(data.vehicleNo)],
-    ['Driver', cleanField(data.driverName)]
-  ].filter(([, v]) => v);
-
-  const remarks = cleanField(data.remarks);
-
-  return (
-    <>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 py-2 text-xs">
-        <div>
-          <div className="border-l-[3.5px] border-[#16477A] pl-2 text-xs font-bold text-[#16477A] uppercase tracking-wide">
-            Deliver To
-          </div>
-          <div className="mt-2 space-y-1">
-            {leftRows.map(([label, value]) => (
-              <div key={label} className="text-[11px]">
-                <span className="text-slate-500 font-medium">{label} : </span>
-                <span className="text-slate-900 font-semibold">{value}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <div className="border-l-[3.5px] border-[#16477A] pl-2 text-xs font-bold text-[#16477A] uppercase tracking-wide">
-            Delivery Details
-          </div>
-          <div className="mt-2 space-y-1">
-            {rightRows.map(([label, value]) => (
-              <div key={label} className="flex justify-between gap-4 text-[11px]">
-                <span className="text-slate-500 font-medium">{label}</span>
-                <span className="text-slate-900 font-semibold font-mono text-right">{value}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="border border-slate-200 rounded-sm overflow-hidden">
-        <table className="w-full text-left text-[11px]">
-          <thead className="bg-[#011635] text-white">
-            <tr>
-              <th className="py-2 px-3 w-10 font-bold">SL</th>
-              <th className="py-2 px-3 font-bold">Item Description</th>
-              <th className="py-2 px-3 w-20 font-bold text-center">UoM</th>
-              <th className="py-2 px-3 w-20 font-bold text-right">Qty</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {items.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="py-4 px-3 text-center text-slate-400">No items</td>
-              </tr>
-            ) : (
-              items.map((it, idx) => (
-                <tr key={idx}>
-                  <td className="py-2 px-3 text-slate-500">{idx + 1}</td>
-                  <td className="py-2 px-3">
-                    <div className="font-semibold text-slate-900">{it.name}</div>
-                    {it.code && <div className="text-[10px] text-slate-500 font-mono">{it.code}</div>}
-                    {it.description && <div className="text-[10px] text-slate-500">{it.description}</div>}
-                  </td>
-                  <td className="py-2 px-3 text-center">{it.unit}</td>
-                  <td className="py-2 px-3 text-right font-mono font-bold">{it.qty}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {remarks && (
-        <div className="mt-4 text-[11px]">
-          <div className="font-semibold text-slate-500">Remarks</div>
-          <div className="text-slate-800 mt-0.5">{remarks}</div>
-        </div>
-      )}
-    </>
   );
 }
