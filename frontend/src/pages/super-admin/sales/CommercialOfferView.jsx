@@ -23,6 +23,8 @@ import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
+import ProductImagesField from '../../../components/ProductImagesField';
+import { addImagesToProduct, removeImageFromProduct } from '../../../utils/productImages';
 import {
   MobileFilterCard,
   MobileListHeader,
@@ -358,7 +360,8 @@ export default function CommercialOfferView({
       brand: '',
       quantity: 1,
       price: '',
-      total: 0
+      total: 0,
+      images: []
     };
     setAddQuotationForm((prev) => {
       const updated = [...(prev.products || []), newProduct];
@@ -385,6 +388,12 @@ export default function CommercialOfferView({
       };
     });
   };
+
+  const handleAddProductImages = (id, files) =>
+    addImagesToProduct({ products: addQuotationForm.products, id, files, setForm: setAddQuotationForm, toast });
+
+  const handleRemoveProductImage = (id, index) =>
+    removeImageFromProduct({ id, index, setForm: setAddQuotationForm });
 
   const handleRemoveProductRow = (id) => {
     setAddQuotationForm((prev) => {
@@ -1188,6 +1197,12 @@ export default function CommercialOfferView({
                           onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
                           className="w-full px-3 py-1.5 bg-white border border-dashed border-slate-300 rounded-xl text-slate-600 outline-none focus:border-[#011635]"
                         />
+                        <ProductImagesField
+                          item={item}
+                          compact
+                          onAdd={handleAddProductImages}
+                          onRemove={handleRemoveProductImage}
+                        />
                         <div className="grid grid-cols-2 gap-2">
                           <input
                             type="text"
@@ -1237,7 +1252,7 @@ export default function CommercialOfferView({
                       <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
                           <th className="py-2.5 px-3 w-10 text-center">#</th>
-                          <th className="py-2.5 px-3 min-w-[220px]">Item Name & Description <span className="text-rose-500">*</span></th>
+                          <th className="py-2.5 px-3 min-w-[220px]">Item Name, Description & Pictures <span className="text-rose-500">*</span></th>
                           <th className="py-2.5 px-3 min-w-[120px]">Item Code</th>
                           <th className="py-2.5 px-3 min-w-[120px]">Brand</th>
                           <th className="py-2.5 px-3 w-24 text-center">Quantity</th>
@@ -1266,6 +1281,11 @@ export default function CommercialOfferView({
                                 value={item.description || ''}
                                 onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
                                 className="w-full px-2.5 py-1 bg-slate-50/80 border border-slate-200/70 rounded-md text-[11px] text-slate-600 outline-none focus:bg-white focus:border-[#011635] placeholder:text-slate-400"
+                              />
+                              <ProductImagesField
+                                item={item}
+                                onAdd={handleAddProductImages}
+                                onRemove={handleRemoveProductImage}
                               />
                             </td>
                             <td className="py-2 px-3">

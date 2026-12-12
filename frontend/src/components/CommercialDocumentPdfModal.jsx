@@ -619,25 +619,41 @@ export default function CommercialDocumentPdfModal({
                           {p.itemCode || '—'}
                         </td>
                         <td className="py-3 px-3 border-r border-slate-200">
-                          <div className="flex items-center gap-2.5">
-                            {(p.image || (idx === 0 && (data.productImage1 || data.productImages?.[0]))) && (
-                              <div className="w-9 h-9 rounded border border-slate-200 bg-white p-0.5 shrink-0 overflow-hidden flex items-center justify-center">
-                                <img
-                                  src={p.image || data.productImage1 || data.productImages?.[0]}
-                                  alt={p.itemName || 'Item'}
-                                  className="max-w-full max-h-full object-contain"
-                                />
-                              </div>
-                            )}
-                            <div>
-                              <div className="font-bold text-slate-900 uppercase">{p.itemName || 'Item'}</div>
-                              {p.description && (
-                                <div className="text-[10px] text-slate-500 mt-0.5 leading-snug">
-                                  {p.description}
+                          {(() => {
+                            const itemImages = (
+                              Array.isArray(p.images) && p.images.filter(Boolean).length > 0
+                                ? p.images.filter(Boolean)
+                                : [p.image || (idx === 0 && (data.productImage1 || data.productImages?.[0]))].filter(Boolean)
+                            ).slice(0, 2);
+                            return (
+                              <div className="flex items-center gap-2.5">
+                                {itemImages.length > 0 && (
+                                  <div className="flex gap-1.5 shrink-0">
+                                    {itemImages.map((src, i) => (
+                                      <div
+                                        key={i}
+                                        className="w-14 h-14 rounded border border-slate-200 bg-white p-0.5 overflow-hidden flex items-center justify-center"
+                                      >
+                                        <img
+                                          src={src}
+                                          alt={`${p.itemName || 'Item'} ${i + 1}`}
+                                          className="max-w-full max-h-full object-contain"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                                <div>
+                                  <div className="font-bold text-slate-900 uppercase">{p.itemName || 'Item'}</div>
+                                  {p.description && (
+                                    <div className="text-[10px] text-slate-500 mt-0.5 leading-snug">
+                                      {p.description}
+                                    </div>
+                                  )}
                                 </div>
-                              )}
-                            </div>
-                          </div>
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-3 text-center text-slate-700 border-r border-slate-200">
                           {p.uom || 'Pcs'}

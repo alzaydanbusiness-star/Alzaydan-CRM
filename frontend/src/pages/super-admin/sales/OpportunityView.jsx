@@ -30,6 +30,8 @@ import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { normalizeOpportunity } from '../../../utils/salesUtils';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
+import ProductImagesField from '../../../components/ProductImagesField';
+import { addImagesToProduct, removeImageFromProduct, getProductImages } from '../../../utils/productImages';
 import {
   MobileFilterCard,
   MobileListHeader,
@@ -529,7 +531,8 @@ export default function OpportunityView({
       brand: '',
       quantity: 1,
       price: '',
-      total: 0
+      total: 0,
+      images: []
     };
     setAddOppForm((prev) => ({
       ...prev,
@@ -556,6 +559,12 @@ export default function OpportunityView({
       };
     });
   };
+
+  const handleAddProductImages = (id, files) =>
+    addImagesToProduct({ products: addOppForm.products, id, files, setForm: setAddOppForm, toast });
+
+  const handleRemoveProductImage = (id, index) =>
+    removeImageFromProduct({ id, index, setForm: setAddOppForm });
 
   const handleRemoveProductRow = (id) => {
     setAddOppForm((prev) => {
@@ -2368,6 +2377,12 @@ export default function OpportunityView({
                           onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
                           className="w-full px-3 py-1.5 bg-white border border-dashed border-slate-300 rounded-xl text-slate-600 outline-none focus:border-[#011635]"
                         />
+                        <ProductImagesField
+                          item={item}
+                          compact
+                          onAdd={handleAddProductImages}
+                          onRemove={handleRemoveProductImage}
+                        />
                         <div className="grid grid-cols-2 gap-2">
                           <input
                             type="text"
@@ -2418,7 +2433,7 @@ export default function OpportunityView({
                       <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
                           <th className="py-2.5 px-3 w-10 text-center">#</th>
-                          <th className="py-2.5 px-3 min-w-[240px]">Item Name & Description <span className="text-rose-500">*</span></th>
+                          <th className="py-2.5 px-3 min-w-[240px]">Item Name, Description & Pictures <span className="text-rose-500">*</span></th>
                           <th className="py-2.5 px-3 min-w-[120px]">Item Code</th>
                           <th className="py-2.5 px-3 min-w-[120px]">Brand</th>
                           <th className="py-2.5 px-3 w-24 text-center">Quantity</th>
@@ -2447,6 +2462,11 @@ export default function OpportunityView({
                                 value={item.description || ''}
                                 onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
                                 className="w-full mt-1 px-2.5 py-1 bg-white border border-dashed border-slate-300 rounded-md text-[11px] text-slate-600 outline-none focus:border-[#16477A]"
+                              />
+                              <ProductImagesField
+                                item={item}
+                                onAdd={handleAddProductImages}
+                                onRemove={handleRemoveProductImage}
                               />
                             </td>
                             <td className="py-2 px-3">
@@ -2997,6 +3017,18 @@ export default function OpportunityView({
                               {(p.description || p.itemCode) && (
                                 <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                                   {p.description || `Technical spec code: ${p.itemCode}`}
+                                </div>
+                              )}
+                              {getProductImages(p).length > 0 && (
+                                <div className="flex gap-1.5 mt-1.5">
+                                  {getProductImages(p).map((src, i) => (
+                                    <img
+                                      key={i}
+                                      src={src}
+                                      alt={`${p.itemName || 'Product'} ${i + 1}`}
+                                      className="w-12 h-12 rounded-md border border-slate-200 object-cover bg-white"
+                                    />
+                                  ))}
                                 </div>
                               )}
                             </td>
