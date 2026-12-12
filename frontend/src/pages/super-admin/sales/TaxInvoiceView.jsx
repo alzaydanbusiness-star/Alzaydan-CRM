@@ -17,7 +17,8 @@ import {
   Landmark,
   BookOpen,
   Info,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Truck
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
@@ -52,7 +53,8 @@ export default function TaxInvoiceView({
   invoices: propInvoices,
   setInvoices: propSetInvoices,
   resetKey = 0,
-  onViewModeChange = null
+  onViewModeChange = null,
+  onCreateDeliveryNote = null
 }) {
   // Mode: 'list' (Matching Reference Image 2) | 'create' (Matching Reference Image 3)
   const [viewMode, setViewMode] = useState('list');
@@ -97,8 +99,8 @@ export default function TaxInvoiceView({
     setEditingInvoiceId(null);
   }
 
-  const handleOpenPdfPreview = (invoice) => {
-    if (!invoice) return;
+  // Invoice plus the Bill To details from the customer record (used by the PDF and the delivery note).
+  const withCustomerDetails = (invoice) => {
     // Fill Bill To details from the real customer record / its primary contact
     // when the invoice itself does not carry them. Nothing is invented.
     const custKey = String(invoice.customer || invoice.customerName || '').trim().toLowerCase();
@@ -116,10 +118,17 @@ export default function TaxInvoiceView({
       : primaryContact;
     const mobile = cleanField(invoice.mobile) || cleanField(contactFromInvoice?.mobile) || cleanField(custRec?.contactPhone) || cleanField(custRec?.phone) || '';
     const customerAddress = invoice.customerAddress || custRec?.address || custRec?.location || '';
-    setPdfPreviewModal({
-      isOpen: true,
-      data: { ...invoice, attention, mobile, customerAddress, trn: invoice.trn || custRec?.trn || '' }
-    });
+    return { ...invoice, attention, mobile, customerAddress, trn: invoice.trn || custRec?.trn || '' };
+  };
+
+  const handleOpenPdfPreview = (invoice) => {
+    if (!invoice) return;
+    setPdfPreviewModal({ isOpen: true, data: withCustomerDetails(invoice) });
+  };
+
+  const handleCreateDeliveryNote = (invoice) => {
+    if (!invoice || !onCreateDeliveryNote) return;
+    onCreateDeliveryNote(withCustomerDetails(invoice));
   };
   const handleClosePdfPreview = () => setPdfPreviewModal({ isOpen: false, data: null });
 
@@ -1159,6 +1168,16 @@ export default function TaxInvoiceView({
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print</span>
                 </button>
+                {onCreateDeliveryNote && (
+                  <button
+                    type="button"
+                    onClick={() => handleCreateDeliveryNote(selectedInvoiceDetail)}
+                    className="px-3.5 py-2 rounded-xl bg-[#011635] hover:bg-[#0a274e] text-white font-bold text-xs flex items-center gap-1 transition cursor-pointer shadow-xs"
+                  >
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>Create Delivery Note</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1430,6 +1449,13 @@ export default function TaxInvoiceView({
                     icon: <Printer className="w-4 h-4" />,
                     onClick: () => handleOpenPdfPreview(item)
                   },
+                  ...(onCreateDeliveryNote
+                    ? [{
+                        label: 'Create Delivery Note',
+                        icon: <Truck className="w-4 h-4" />,
+                        onClick: () => handleCreateDeliveryNote(item)
+                      }]
+                    : []),
                   {
                     label: 'Delete',
                     icon: <Trash2 className="w-4 h-4" />,
@@ -1826,6 +1852,20 @@ export default function TaxInvoiceView({
                                   <Printer className="w-4 h-4 text-[#16477A] stroke-[1.8]" />
                                   <span>Print / PDF</span>
                                 </button>
+
+                                {onCreateDeliveryNote && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveActionId(null);
+                                      handleCreateDeliveryNote(item);
+                                    }}
+                                    className="w-full px-3 py-2 text-[13px] text-[#011635] hover:bg-slate-50 rounded-lg flex items-center gap-3 font-semibold transition cursor-pointer"
+                                  >
+                                    <Truck className="w-4 h-4 text-[#16477A] stroke-[1.8]" />
+                                    <span>Create Delivery Note</span>
+                                  </button>
+                                )}
 
                                 <div className="my-1 border-t border-slate-100" />
 

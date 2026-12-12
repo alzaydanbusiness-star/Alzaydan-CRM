@@ -131,8 +131,8 @@ export default function Sidebar({
         { label: 'Quotation', subTab: 'Quotation', tab: 'Sales', icon: FileText },
         { label: 'Sales Order', subTab: 'Sales Order', tab: 'Sales', icon: ThumbsUp },
         { label: 'Tax Invoice', subTab: 'Tax Invoice', tab: 'Sales', icon: ReceiptText },
-        { label: 'Receipt', subTab: 'Receipt', tab: 'Sales', icon: BadgeDollarSign },
-        { label: 'Delivery Note', subTab: 'Delivery Note', tab: 'Sales', icon: Truck }
+        { label: 'Delivery Note', subTab: 'Delivery Note', tab: 'Sales', icon: Truck },
+        { label: 'Receipt', subTab: 'Receipt', tab: 'Sales', icon: BadgeDollarSign }
       ]
     },
     ...(!isRep ? [{ name: 'User', tab: 'Employees', icon: Users }] : []),

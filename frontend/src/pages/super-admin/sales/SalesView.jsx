@@ -41,6 +41,14 @@ export default function SalesView({
   const [localResetNonce, setLocalResetNonce] = React.useState(0);
   const [childViewMode, setChildViewMode] = React.useState('list');
   const resetKey = navResetNonce + localResetNonce;
+  // Tax invoice to copy into a new delivery note ("Create Delivery Note" on an invoice).
+  const [deliveryFromInvoice, setDeliveryFromInvoice] = React.useState(null);
+
+  const handleCreateDeliveryNoteFromInvoice = (invoice) => {
+    setDeliveryFromInvoice(invoice);
+    setActiveSubTab('Delivery Note');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
 
   React.useEffect(() => {
     setChildViewMode('list');
@@ -58,8 +66,8 @@ export default function SalesView({
     { id: 'Quotation', label: 'Quotation', count: countCommercialOffers, icon: FileText },
     { id: 'Sales Order', label: 'Sales Order', count: countSalesOrders, icon: ThumbsUp },
     { id: 'Tax Invoice', label: 'Tax Invoice', count: countTaxInvoices, icon: ReceiptText },
-    { id: 'Receipt', label: 'Receipt', count: countReceipts, icon: BadgeDollarSign },
-    { id: 'Delivery Note', label: 'Delivery Note', count: countDeliveryNotes, icon: Truck }
+    { id: 'Delivery Note', label: 'Delivery Note', count: countDeliveryNotes, icon: Truck },
+    { id: 'Receipt', label: 'Receipt', count: countReceipts, icon: BadgeDollarSign }
   ];
 
   const handleSelectSalesTab = (tabId) => {
@@ -180,6 +188,7 @@ export default function SalesView({
           setInvoices={setInvoices}
           resetKey={resetKey}
           onViewModeChange={setChildViewMode}
+          onCreateDeliveryNote={handleCreateDeliveryNoteFromInvoice}
         />
       )}
 
@@ -213,6 +222,9 @@ export default function SalesView({
           invoices={invoices}
           deliveryNotes={deliveryNotes}
           setDeliveryNotes={setDeliveryNotes}
+          prefillInvoice={deliveryFromInvoice}
+          onPrefillUsed={() => setDeliveryFromInvoice(null)}
+          onViewModeChange={setChildViewMode}
         />
       )}
 

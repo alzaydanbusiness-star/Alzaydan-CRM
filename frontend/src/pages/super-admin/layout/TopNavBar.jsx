@@ -454,8 +454,8 @@ export default function TopNavBar({
                 { label: 'Quotation', subTab: 'Quotation', icon: FileText },
                 { label: 'Sales Order', subTab: 'Sales Order', icon: ThumbsUp },
                 { label: 'Tax Invoice', subTab: 'Tax Invoice', icon: ReceiptText },
-                { label: 'Receipt', subTab: 'Receipt', icon: BadgeDollarSign },
-                { label: 'Delivery Note', subTab: 'Delivery Note', icon: Truck }
+                { label: 'Delivery Note', subTab: 'Delivery Note', icon: Truck },
+                { label: 'Receipt', subTab: 'Receipt', icon: BadgeDollarSign }
               ].map((sub, idx) => {
                 const SubIcon = sub.icon;
                 return (
