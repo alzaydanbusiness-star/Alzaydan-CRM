@@ -37,6 +37,21 @@ export default function DeliveryNoteView({
   const [selectedNoteDetail, setSelectedNoteDetail] = useState(null);
   const [pdfNote, setPdfNote] = useState(null);
 
+  // Open the PDF with the customer's TRN and address from the customer record
+  // when the note itself does not carry them. Nothing is invented.
+  const openNotePdf = (note) => {
+    if (!note) return;
+    const key = String(note.customer || note.customerName || '').trim().toLowerCase();
+    const rec = key
+      ? (customers || []).find((c) => String(c.name || c.customerName || c.company || '').trim().toLowerCase() === key)
+      : null;
+    setPdfNote({
+      ...note,
+      customerTrn: note.customerTrn || note.trn || rec?.trn || '',
+      customerAddress: note.customerAddress || rec?.address || ''
+    });
+  };
+
   // Available real users from directory
   const availableUsers = useMemo(() => {
     const stored = getStoredUsers();
@@ -431,7 +446,7 @@ export default function DeliveryNoteView({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setPdfNote(note)}
+                          onClick={() => openNotePdf(note)}
                           className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
                           title="Print Note"
                         >
@@ -963,7 +978,7 @@ export default function DeliveryNoteView({
               </button>
               <button
                 type="button"
-                onClick={() => setPdfNote(selectedNoteDetail)}
+                onClick={() => openNotePdf(selectedNoteDetail)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold transition cursor-pointer text-xs flex items-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" />

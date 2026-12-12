@@ -1,0 +1,464 @@
+import React, { useId } from 'react';
+import { AlZaydanLogo } from './AlZaydanLogo';
+
+/**
+ * A4 layout for the Tax Invoice and Delivery Note PDFs.
+ *
+ * Layout: logo top-left, big title top-right with document number (and Balance
+ * Due on invoices), company block, Bill To / Delivery To with the document
+ * details on the right, black-header item table, totals, tax summary (invoices
+ * only), notes, company stamp with Authorized Signature, and a footer with the
+ * website and page number. Company details come from Settings.
+ */
+
+const INK = '#111111';
+const BRAND = '#12355B';
+const FONT = "'Open Sans', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+
+const fmt = (n) =>
+  (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function MetaRows({ rows }) {
+  if (!rows.length) return null;
+  return (
+    <table className="text-[12px]" style={{ color: INK }}>
+      <tbody>
+        {rows.map(([label, value, cls]) => (
+          <tr key={label}>
+            <td className="py-[3px] pr-6 text-right text-[#333]">{label} :</td>
+            <td className={`py-[3px] text-right min-w-[120px] ${cls || ''}`}>{value}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function CompanyBlock({ company }) {
+  const showCountry = company.address && !/united arab emirates|\buae\b/i.test(company.address);
+  return (
+    <div className="text-[12px] leading-[1.45]" style={{ color: INK }}>
+      <div className="font-bold text-[13px] uppercase">{company.name}</div>
+      {company.address && <div className="max-w-[330px]">{company.address}</div>}
+      {showCountry && <div>United Arab Emirates</div>}
+      {company.trnFormatted && <div>TRN {company.trn}</div>}
+      {company.tradeLicense && <div>Trade License No. {company.tradeLicense}</div>}
+      {company.phone && <div>{company.phone}</div>}
+      {company.email && <div>{company.email}</div>}
+      {company.website && <div>{company.website}</div>}
+    </div>
+  );
+}
+
+/** Round company stamp drawn as SVG from the Settings company name. */
+export function CompanyStamp({ company, size = 116 }) {
+  const uid = useId().replace(/:/g, '');
+  const top = String(company.name || '').toUpperCase();
+  const bottom = String(company.location || 'UAE').toUpperCase();
+  return (
+    <svg width={size} height={size} viewBox="0 0 200 200" aria-label="Company stamp" style={{ color: BRAND }}>
+      <defs>
+        <path id={`${uid}-top`} d="M 34.2 124 A 70 70 0 1 1 165.8 124" />
+        <path id={`${uid}-bot`} d="M 22 100 A 78 78 0 0 0 178 100" />
+      </defs>
+      <circle cx="100" cy="100" r="95" fill="none" stroke="currentColor" strokeWidth="4" />
+      <circle cx="100" cy="100" r="87" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="100" cy="100" r="60" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <text fill="currentColor" fontSize="13" fontWeight="700" fontFamily={FONT} letterSpacing="1.2">
+        <textPath href={`#${uid}-top`} startOffset="50%" textAnchor="middle" {...(top.length > 22 ? { textLength: 270, lengthAdjust: 'spacingAndGlyphs' } : {})}>{top}</textPath>
+      </text>
+      <text fill="currentColor" fontSize="12" fontWeight="700" fontFamily={FONT} letterSpacing="2">
+        <textPath href={`#${uid}-bot`} startOffset="50%" textAnchor="middle">{`★ ${bottom} ★`}</textPath>
+      </text>
+      <foreignObject x="52" y="68" width="96" height="64">
+        <AlZaydanLogo className="w-full h-full" color={BRAND} />
+      </foreignObject>
+    </svg>
+  );
+}
+
+function SignatureBlock({ company, preparedBy, receivedBy, isDelivery }) {
+  return (
+    <div className="flex justify-between items-end mt-6 text-[12px]" style={{ color: INK, breakInside: 'avoid' }}>
+      <div>
+        <div className="text-[11px] font-semibold uppercase text-[#333] mb-1">For {company.name}</div>
+        <CompanyStamp company={company} />
+        {preparedBy && <div className="font-semibold mt-1">{preparedBy}</div>}
+        <div className="text-[13px] mt-1">Authorized Signature</div>
+      </div>
+      {isDelivery && (
+        <div className="text-right">
+          <div className="text-[11px] font-semibold uppercase text-[#333]">Received in good condition</div>
+          <div className="font-semibold pt-12 min-h-[1.2em]">{receivedBy || ' '}</div>
+          <div className="border-t border-[#999] mt-1 pt-1 text-[13px] min-w-[200px]">Name, Signature &amp; Stamp</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** On-screen footer. In print the browser draws the footer on every page (see printCss). */
+function ScreenFooter({ company }) {
+  return (
+    <div className="mt-8 print:hidden">
+      <div className="border-t border-[#bbb]" />
+      <div className="text-[10.5px] text-[#555] pt-1">{company.website}</div>
+      <div className="text-right text-[10.5px] text-[#777]">1</div>
+    </div>
+  );
+}
+
+/** Print rules: footer with website and page number on every printed page. */
+export function referenceLayoutPrintCss(company) {
+  const site = String(company.website || '').replace(/["\\\n\r]/g, '');
+  return `
+    @media print {
+      html, body { height: auto !important; overflow: visible !important; }
+      .alz-pdf-root, .alz-pdf-root > main {
+        position: static !important; overflow: visible !important; height: auto !important; display: block !important;
+      }
+      #alzaydan-printable-doc { padding: 0 14mm !important; min-height: 0 !important; font-family: ${FONT}; }
+      @page {
+        size: A4 portrait;
+        margin: 12mm 0 16mm 0;
+        @bottom-left { content: "${site}"; font: 9pt ${FONT}; color: #555; padding-left: 14mm; border-top: 0.5pt solid #bbb; }
+        @bottom-right { content: counter(page); font: 9pt ${FONT}; color: #777; padding-right: 14mm; border-top: 0.5pt solid #bbb; }
+      }
+    }
+  `;
+}
+
+function Header({ title, docNumber, balanceDue }) {
+  return (
+    <div className="flex justify-between items-start" style={{ color: INK }}>
+      <div className="pt-6">
+        <AlZaydanLogo className="w-[170px] h-auto" color={BRAND} />
+      </div>
+      <div className="text-right">
+        <h1 className="text-[34px] font-normal leading-none tracking-wide uppercase" style={{ fontFamily: FONT }}>
+          {title}
+        </h1>
+        <div className="text-[12.5px] font-bold mt-2"># {docNumber}</div>
+        {balanceDue && (
+          <div className="mt-6">
+            <div className="text-[10.5px] font-bold">Balance Due</div>
+            <div className="text-[17px] font-bold">{balanceDue}</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function TaxInvoiceLayout({ ctx }) {
+  const {
+    company, data, docNumber, docDate, dueDate, preparedBy, customerName, customerLocation, customerCity,
+    customerEmail, customerTrn, contactPerson, contactMobile, customFields, paymentLocation, invoiceType,
+    refNumber, lpoNumber, lpoDate, paymentStatus, rawAdv, rawBal, notes, productsList, discountLabel,
+    gross, disc, netAmt, vatRate, vatAmt, adj, totalAmt, amountInWords
+  } = ctx;
+  const cur = company.currency;
+
+  // Per-line taxable value and VAT, shared out so the lines add up to the document totals.
+  const lines = productsList.map((p) => {
+    const q = parseFloat(p.quantity) || 1;
+    const pr = parseFloat(String(p.price || '0').replace(/[^0-9.]/g, '')) || 0;
+    const lineTotal = parseFloat(p.total) || q * pr;
+    const share = gross > 0 ? lineTotal / gross : 0;
+    const taxable = netAmt * share;
+    const tax = vatAmt * share;
+    return { p, q, pr, lineTotal, taxable, tax, amount: taxable + tax };
+  });
+
+  const meta = [
+    ['Invoice Date', docDate],
+    dueDate && ['Due Date', dueDate],
+    customerTrn && ['VAT No.', customerTrn],
+    paymentLocation && ['Place of Supply', paymentLocation],
+    invoiceType && ['Invoice Type', invoiceType],
+    refNumber && refNumber !== '—' && ['Ref / Order', refNumber],
+    lpoNumber && ['LPO No.', lpoNumber],
+    lpoDate && ['LPO Date', lpoDate],
+    ['Status', paymentStatus, paymentStatus === 'Paid' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'],
+    ['Prepared By', preparedBy]
+  ].filter(Boolean);
+
+  const images = [data.productImage1 || data.productImages?.[0], data.productImage2 || data.productImages?.[1]].filter(Boolean);
+
+  return (
+    <div className="flex flex-col h-full text-[12px]" style={{ fontFamily: FONT, color: INK }}>
+      <Header title="Tax Invoice" docNumber={docNumber} balanceDue={`${cur} ${fmt(rawBal)}`} />
+
+      <div className="mt-6">
+        <CompanyBlock company={company} />
+      </div>
+
+      <div className="flex justify-between items-end gap-8 mt-6">
+        <div className="leading-[1.45]">
+          <div className="text-[13px] text-[#333]">Bill To</div>
+          <div className="font-bold uppercase">{customerName}</div>
+          {customerLocation && <div>{customerLocation}</div>}
+          {customerCity && !String(customerLocation || '').toLowerCase().includes(customerCity.toLowerCase()) && (
+            <div>{customerCity}, UAE</div>
+          )}
+          {customerTrn && <div>TRN {customerTrn}</div>}
+          {contactPerson && <div className="mt-1">Attention : <span className="font-semibold">{contactPerson}</span></div>}
+          {contactMobile && <div>Mobile : {contactMobile}</div>}
+          {customerEmail && <div>Email : {customerEmail}</div>}
+          {customFields.map((f, i) => (
+            <div key={`cf-${i}`}>{f.label} : {f.value}</div>
+          ))}
+        </div>
+        <MetaRows rows={meta} />
+      </div>
+
+      {/* Items */}
+      <table className="w-full mt-6 border-collapse text-[12px]">
+        <thead>
+          <tr className="text-white" style={{ background: INK, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+            <th className="py-2.5 px-2 w-8 text-center font-normal">#</th>
+            <th className="py-2.5 px-2 text-left font-normal">Item &amp; Description</th>
+            <th className="py-2.5 px-2 text-right font-normal w-16">Qty</th>
+            <th className="py-2.5 px-2 text-right font-normal w-[72px]">Rate</th>
+            <th className="py-2.5 px-2 text-right font-normal w-[84px] leading-tight">Taxable<br />Amount</th>
+            <th className="py-2.5 px-2 text-right font-normal w-[72px]">Tax</th>
+            <th className="py-2.5 px-2 text-right font-normal w-[88px]">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map(({ p, q, pr, taxable, tax, amount }, idx) => (
+            <tr key={p.id || idx} className="border-b border-[#ccc] align-top" style={{ breakInside: 'avoid' }}>
+              <td className="py-3 px-2 text-center">{idx + 1}</td>
+              <td className="py-3 px-2">
+                <div className="flex gap-2 items-start">
+                  {(p.image || (idx === 0 && images[0])) && (
+                    <img src={p.image || images[0]} alt="" className="w-9 h-9 object-contain border border-[#ddd] shrink-0" />
+                  )}
+                  <div>
+                    <div>{p.itemName || 'Item'}</div>
+                    {p.description && <div className="text-[10.5px] text-[#555] mt-0.5">{p.description}</div>}
+                    {(p.itemCode || p.brand) && (
+                      <div className="text-[10.5px] text-[#555] mt-0.5">
+                        {p.itemCode && <span>Code: {p.itemCode}</span>}
+                        {p.itemCode && p.brand && <span> · </span>}
+                        {p.brand && <span>Brand: {p.brand}</span>}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </td>
+              <td className="py-3 px-2 text-right">
+                {fmt(q)}
+                <div className="text-[10px] text-[#555]">{p.uom || 'Pcs'}</div>
+              </td>
+              <td className="py-3 px-2 text-right">{fmt(pr)}</td>
+              <td className="py-3 px-2 text-right">{fmt(taxable)}</td>
+              <td className="py-3 px-2 text-right">
+                {fmt(tax)}
+                <div className="text-[10px] text-[#555]">{vatAmt > 0 ? `${fmt(vatRate)}%` : '0.00%'}</div>
+              </td>
+              <td className="py-3 px-2 text-right">{fmt(amount)}</td>
+            </tr>
+          ))}
+          <tr className="border-b border-[#ccc]">
+            <td colSpan={4} className="py-3 px-2 text-right font-bold">Sub Total</td>
+            <td className="py-3 px-2 text-right">{fmt(netAmt)}</td>
+            <td className="py-3 px-2 text-right">{fmt(vatAmt)}</td>
+            <td className="py-3 px-2 text-right">{fmt(netAmt + vatAmt)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Totals */}
+      <div className="flex justify-between gap-6 mt-2" style={{ breakInside: 'avoid' }}>
+        <div className="flex-1 pt-3">
+          {images.length > 0 && (
+            <div className="mb-3">
+              <div className="text-[11px] font-semibold text-[#333] mb-1">Product:</div>
+              <div className="flex gap-2">
+                {images.map((src, i) => (
+                  <img key={i} src={src} alt={`Product ${i + 1}`} className="w-24 h-20 object-contain border border-[#ddd] p-1" />
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="text-[11px] text-[#333]">Total In Words</div>
+          <div className="font-bold italic text-[12px]">{amountInWords}</div>
+        </div>
+        <div className="w-[290px] text-[12px]">
+          <TotalRow label="Total (excl. VAT)" value={fmt(gross)} />
+          {disc > 0 && <TotalRow label={discountLabel} value={`(-) ${fmt(disc)}`} />}
+          {vatAmt > 0 && <TotalRow label={`VAT (${vatRate}%)`} value={fmt(vatAmt)} />}
+          {adj !== 0 && <TotalRow label="Adjustment" value={fmt(adj)} />}
+          <TotalRow label="Total" value={`${cur} ${fmt(totalAmt)}`} bold />
+          <TotalRow label="Advance Paid" value={`(-) ${fmt(rawAdv)}`} />
+          <div
+            className="flex justify-between py-3 px-3 mt-1 font-bold"
+            style={{ background: '#F2F2F2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+          >
+            <span className="flex-1 text-right pr-8">Balance Due</span>
+            <span>{cur} {fmt(rawBal)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Tax summary */}
+      <div className="mt-8" style={{ breakInside: 'avoid' }}>
+        <div className="text-[13px] mb-1.5">Tax Summary</div>
+        <table className="w-full border-collapse text-[12px]">
+          <thead>
+            <tr className="text-white" style={{ background: INK, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+              <th className="py-2 px-2 text-left font-normal">Tax Details</th>
+              <th className="py-2 px-2 text-right font-normal w-40">Taxable Amount ({cur})</th>
+              <th className="py-2 px-2 text-right font-normal w-36">Tax Amount ({cur})</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-[#ccc]">
+              <td className="py-2.5 px-2">{vatAmt > 0 ? `Standard Rate (${vatRate}%)` : 'Zero Rated / Out of Scope (0%)'}</td>
+              <td className="py-2.5 px-2 text-right">{fmt(netAmt)}</td>
+              <td className="py-2.5 px-2 text-right">{fmt(vatAmt)}</td>
+            </tr>
+            <tr className="border-b border-[#999] font-bold">
+              <td className="py-2.5 px-2">Total</td>
+              <td className="py-2.5 px-2 text-right">{cur} {fmt(netAmt)}</td>
+              <td className="py-2.5 px-2 text-right">{cur} {fmt(vatAmt)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* Notes */}
+      <div className="mt-8" style={{ breakInside: 'avoid' }}>
+        <div className="text-[13px]">Notes</div>
+        <div className="text-[11px] mt-1 whitespace-pre-line">{notes || 'Thanks for your business.'}</div>
+      </div>
+
+      <SignatureBlock company={company} preparedBy={preparedBy} />
+
+      <div className="mt-auto">
+        <ScreenFooter company={company} />
+      </div>
+    </div>
+  );
+}
+
+function TotalRow({ label, value, bold }) {
+  return (
+    <div className={`flex justify-between py-2 px-3 ${bold ? 'font-bold' : ''}`}>
+      <span className="flex-1 text-right pr-8">{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+}
+
+export function DeliveryNoteLayout({ ctx, cleanField }) {
+  const { company, data, preparedBy } = ctx;
+
+  const items = (Array.isArray(data.items) && data.items.length > 0
+    ? data.items
+    : Array.isArray(data.products) ? data.products : []
+  ).map((it) => ({
+    name: cleanField(it.name || it.itemName) || 'Item',
+    description: cleanField(it.description),
+    code: cleanField(it.itemCode || it.code),
+    unit: cleanField(it.unit || it.uom) || 'Nos',
+    qty: it.qty ?? it.quantity ?? 1
+  }));
+
+  const customer = cleanField(data.customer || data.customerName) || '—';
+  const customerTrn = cleanField(data.customerTrn || data.trn);
+  const customerAddress = cleanField(data.customerAddress);
+  const location = cleanField(data.location);
+  const contactNumber = cleanField(data.contactNumber);
+  const receivedBy = cleanField(data.receivedBy);
+  const remarks = cleanField(data.remarks);
+  const number = cleanField(data.number || data.deliveryNumber) || 'DRAFT';
+
+  const meta = [
+    ['Date', cleanField(data.date)],
+    ['VAT No.', customerTrn],
+    ['Type', cleanField(data.type)],
+    ['Sales Order', cleanField(data.order)],
+    ['Tax Invoice', cleanField(data.invoice)],
+    ['LPO No.', cleanField(data.lpo || data.lpoNumber)],
+    ['LPO Date', cleanField(data.lpoDate)],
+    ['Reference', cleanField(data.reference)],
+    ['Store', cleanField(data.store)],
+    ['Gate Pass No.', cleanField(data.gatePassNo)],
+    ['Vehicle No.', cleanField(data.vehicleNo)],
+    ['Driver', cleanField(data.driverName)]
+  ].filter(([, v]) => v);
+
+  return (
+    <div className="flex flex-col h-full text-[12px]" style={{ fontFamily: FONT, color: INK }}>
+      <Header title="Delivery Note" docNumber={number} />
+
+      <div className="mt-6">
+        <CompanyBlock company={company} />
+      </div>
+
+      <div className="flex justify-between items-end gap-8 mt-6">
+        <div className="leading-[1.45]">
+          <div className="text-[13px] text-[#333]">Bill To</div>
+          <div className="font-bold uppercase">{customer}</div>
+          {customerAddress && <div>{customerAddress}</div>}
+          {customerTrn && <div>TRN {customerTrn}</div>}
+
+          {(location || contactNumber || receivedBy) && (
+            <>
+              <div className="text-[13px] text-[#333] mt-4">Delivery To</div>
+              {location && <div>{location}</div>}
+              {contactNumber && <div>Contact Number : {contactNumber}</div>}
+              {receivedBy && <div>Received By : {receivedBy}</div>}
+            </>
+          )}
+        </div>
+        <MetaRows rows={meta} />
+      </div>
+
+      <table className="w-full mt-6 border-collapse text-[12px]">
+        <thead>
+          <tr className="text-white" style={{ background: INK, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+            <th className="py-2.5 px-2 w-10 text-center font-normal">#</th>
+            <th className="py-2.5 px-2 text-left font-normal">Item &amp; Description</th>
+            <th className="py-2.5 px-2 text-center font-normal w-20">Unit</th>
+            <th className="py-2.5 px-2 text-right font-normal w-20">Qty</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.length === 0 ? (
+            <tr className="border-b border-[#ccc]">
+              <td colSpan={4} className="py-4 px-2 text-center text-[#777]">No items</td>
+            </tr>
+          ) : (
+            items.map((it, idx) => (
+              <tr key={idx} className="border-b border-[#ccc] align-top" style={{ breakInside: 'avoid' }}>
+                <td className="py-3 px-2 text-center">{idx + 1}</td>
+                <td className="py-3 px-2">
+                  <div>{it.name}</div>
+                  {it.code && <div className="text-[10.5px] text-[#555]">Code: {it.code}</div>}
+                  {it.description && <div className="text-[10.5px] text-[#555]">{it.description}</div>}
+                </td>
+                <td className="py-3 px-2 text-center">{it.unit}</td>
+                <td className="py-3 px-2 text-right">{fmt(it.qty)}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+
+      <div className="mt-6" style={{ breakInside: 'avoid' }}>
+        <div className="text-[13px]">Notes</div>
+        {remarks && <div className="text-[11px] mt-1 whitespace-pre-line">{remarks}</div>}
+        <div className="text-[11px] mt-1">Thanks for your business.</div>
+      </div>
+
+      <SignatureBlock company={company} preparedBy={preparedBy} receivedBy={receivedBy} isDelivery />
+
+      <div className="mt-auto">
+        <ScreenFooter company={company} />
+      </div>
+    </div>
+  );
+}
