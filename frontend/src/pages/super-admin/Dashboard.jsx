@@ -56,7 +56,6 @@ import { syncInventoryFromD1 } from '../../utils/inventoryStorage';
 export default function SuperAdminDashboard({
   initialNav = 'Dashboard',
   initialCustomerSubTab = 'Customer',
-  initialSupplierSubTab = 'Supplier',
   initialSalesSubTab = 'Opportunity'
 }) {
   const navigate = useNavigate();
@@ -115,8 +114,6 @@ export default function SuperAdminDashboard({
     return initialNav;
   });
 
-  const [supplierSubTab, setSupplierSubTab] = useState(initialSupplierSubTab);
-
   // Guard against unauthorized access to /employees, /users, /reports, or /settings
   useEffect(() => {
     if (isRep && (activeNav === 'Employees' || activeNav === 'Users' || location.pathname === '/employees' || location.pathname === '/users')) {
@@ -143,7 +140,7 @@ export default function SuperAdminDashboard({
       Users: '/users',
       Sales: '/sales',
       Inventory: '/inventory',
-      Suppliers: supplierSubTab === 'Contact' ? '/suppliers/contacts' : '/suppliers',
+      Suppliers: '/suppliers',
       Purchase: '/inventory',
       ...(canReports ? { Reports: '/reports' } : {}),
       ...(canSettings ? { Settings: '/settings' } : {})
@@ -152,7 +149,7 @@ export default function SuperAdminDashboard({
     if (targetPath && location.pathname !== targetPath) {
       navigate(targetPath, { replace: true });
     }
-  }, [activeNav, supplierSubTab, location.pathname, navigate]);
+  }, [activeNav, location.pathname, navigate]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [salesSubTab, setSalesSubTab] = useState(initialSalesSubTab);
@@ -161,7 +158,7 @@ export default function SuperAdminDashboard({
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [activeNav, salesSubTab, customerSubTab, supplierSubTab, navResetNonce]);
+  }, [activeNav, salesSubTab, customerSubTab, navResetNonce]);
 
   // Interactive Live Data States (Database-First from Cloudflare D1, Zero Mock Data)
   const [tasks, setTasks] = useState([]);
@@ -462,8 +459,6 @@ export default function SuperAdminDashboard({
         setSalesSubTab={setSalesSubTab}
         customerSubTab={customerSubTab}
         setCustomerSubTab={setCustomerSubTab}
-        supplierSubTab={supplierSubTab}
-        setSupplierSubTab={setSupplierSubTab}
         onTriggerNavReset={() => setNavResetNonce((n) => n + 1)}
       />
 
@@ -718,7 +713,7 @@ export default function SuperAdminDashboard({
 
           {/* Active Navigation: Suppliers & Supplier Contacts */}
           {activeNav === 'Suppliers' && (
-            <SupplierManager activeTab={supplierSubTab} setActiveTab={setSupplierSubTab} />
+            <SupplierManager key={navResetNonce} />
           )}
         </main>
       </div>

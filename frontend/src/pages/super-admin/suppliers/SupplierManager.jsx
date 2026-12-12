@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Building2,
-  Contact,
   Plus,
   Search,
   Edit2,
@@ -39,43 +38,6 @@ const deleteBtn =
 const viewBtn =
   'p-1.5 rounded-lg border bg-slate-100 hover:bg-[#003579] text-slate-600 hover:text-white border-slate-200 transition cursor-pointer shadow-2xs';
 
-function TabSwitcher({ activeTab, setActiveTab, count }) {
-  const tabs = [
-    { key: 'Supplier', label: 'Suppliers', icon: Building2 },
-    { key: 'Contact', label: 'Contact List', icon: Contact }
-  ];
-  return (
-    <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
-      {tabs.map((t) => {
-        const Icon = t.icon;
-        const active = activeTab === t.key;
-        return (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setActiveTab(t.key)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              active ? 'bg-white text-[#003579] shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            <span>{t.label}</span>
-            {t.key === 'Supplier' && (
-              <span
-                className={`text-[10px] px-1.5 rounded-md ${
-                  active ? 'bg-blue-50 text-blue-700' : 'bg-slate-200 text-slate-600'
-                }`}
-              >
-                {count}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function DetailItem({ icon: Icon, label, value, mono = false }) {
   return (
     <div className="flex items-start gap-2.5">
@@ -107,7 +69,7 @@ function SearchBar({ value, onChange, placeholder }) {
   );
 }
 
-export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }) {
+export default function SupplierManager() {
   const [suppliers, setSuppliers] = useState(() => getStoredSuppliers());
   const [products, setProducts] = useState(() => getStoredInventory());
   const [categories, setCategories] = useState(() => getStoredCategories());
@@ -149,15 +111,8 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
 
   const selectedSupplier = selectedSupplierId ? suppliers.find((s) => s.id === selectedSupplierId) : null;
 
-  const switchTab = (t) => {
-    setSelectedSupplierId(null);
-    setFormSupplier(null);
-    setActiveTab?.(t);
-  };
-
   const openSupplier = (id) => {
     setSelectedSupplierId(id);
-    setActiveTab?.('Supplier');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -223,7 +178,7 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#003579] border border-blue-100 flex items-center justify-center">
-            {activeTab === 'Contact' ? <Contact className="w-5 h-5" /> : <Building2 className="w-5 h-5" />}
+            <Building2 className="w-5 h-5" />
           </div>
           <div>
             <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">{title}</h1>
@@ -231,7 +186,6 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <TabSwitcher activeTab={activeTab} setActiveTab={switchTab} count={suppliers.length} />
           {action}
         </div>
       </div>
@@ -288,7 +242,7 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
   // =========================================================================
   // SUPPLIER DETAIL VIEW
   // =========================================================================
-  if (activeTab === 'Supplier' && selectedSupplier) {
+  if (selectedSupplier) {
     const s = selectedSupplier;
     const supplierProducts = productsBySupplier[s.id] || [];
     const stockValue = supplierProducts.reduce(
@@ -432,67 +386,6 @@ export default function SupplierManager({ activeTab = 'Supplier', setActiveTab }
           </div>
         </div>
         {deleteModal}
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // CONTACT LIST: supplier name, location and mobile only
-  // =========================================================================
-  if (activeTab === 'Contact') {
-    return (
-      <div className="space-y-6 animate-in fade-in duration-200">
-        {pageHeader('Supplier Contact List', 'Quick list of every supplier with their location and mobile number.', addSupplierButton)}
-        <SearchBar value={search} onChange={setSearch} placeholder="Search by supplier name, location, or mobile..." />
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200/80 bg-slate-50/80 text-[11px] font-bold text-slate-600">
-                <tr>
-                  <th className="py-3 px-4 text-center w-12">#</th>
-                  <th className="py-3 px-4 min-w-[220px]">Supplier Name</th>
-                  <th className="py-3 px-4 min-w-[220px]">Location</th>
-                  <th className="py-3 px-4">Mobile</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {filteredSuppliers.length === 0
-                  ? emptyRow(4)
-                  : filteredSuppliers.map((s, idx) => (
-                      <tr key={s.id} className="hover:bg-slate-50/80 cursor-pointer" onClick={() => openSupplier(s.id)}>
-                        <td className="py-3.5 px-4 text-center text-slate-400">{String(idx + 1).padStart(2, '0')}</td>
-                        <td className="py-3.5 px-4 font-bold text-slate-900">{s.name}</td>
-                        <td className="py-3.5 px-4">
-                          {s.address ? (
-                            <span className="flex items-center gap-1.5">
-                              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                              {s.address}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          {s.phone ? (
-                            <a
-                              href={`tel:${s.phone.replace(/\s+/g, '')}`}
-                              onClick={(e) => e.stopPropagation()}
-                              className="flex items-center gap-1.5 font-semibold text-blue-700 hover:underline"
-                            >
-                              <Phone className="w-3.5 h-3.5 shrink-0" />
-                              {s.phone}
-                            </a>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-              </tbody>
-            </table>
-          </div>
-          {tableFooter}
-        </div>
       </div>
     );
   }
