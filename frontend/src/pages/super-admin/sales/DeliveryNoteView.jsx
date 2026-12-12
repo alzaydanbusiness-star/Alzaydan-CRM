@@ -16,7 +16,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
+import { getStoredUsers, getCurrentUserName, getLoggedInUser } from '../../../utils/userDirectory';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 
 const todayDdMmYyyy = () => {
@@ -93,13 +93,21 @@ export default function DeliveryNoteView({
   }, [employees]);
 
   const defaultOwner = getCurrentUserName();
+  // Approved By defaults to the logged-in user and their phone from the user list.
+  const defaultApproverPhone = (() => {
+    const me = getLoggedInUser() || {};
+    const rec = availableUsers.find((u) => String(u.name || '').trim().toLowerCase() === defaultOwner.toLowerCase()) || {};
+    return String(me.phone || me.mobile || rec.phone || rec.mobile || '').trim();
+  })();
 
   const ownerOptions = useMemo(() => {
     const names = [];
+    const me = getCurrentUserName();
+    if (me) names.push(me);
     availableUsers.forEach((u) => {
       if (u.name && !names.includes(u.name)) names.push(u.name);
     });
-    return names.length > 0 ? names : ['Super Admin'];
+    return names;
   }, [availableUsers]);
 
   // Delivery Notes: kept by the parent (so they survive tab switches) when it passes them in.
@@ -198,8 +206,8 @@ export default function DeliveryNoteView({
     invoice: '',
     lpo: '',
     lpoDate: '',
-    approvedBy: 'shemin',
-    approvedContactNumber: '+971 56 887 8305',
+    approvedBy: defaultOwner,
+    approvedContactNumber: defaultApproverPhone,
     receivedBy: '',
     location: '',
     stateRegion: 'Abu Dhabi',
@@ -310,6 +318,7 @@ export default function DeliveryNoteView({
       lpoDate: addNoteForm.lpoDate,
       store: addNoteForm.store,
       approvedBy: addNoteForm.approvedBy,
+      approvedContactNumber: addNoteForm.approvedContactNumber,
       cost: source ? String(source.amount ?? source.rawAmount ?? source.total ?? '') : '',
       costUpdate: addNoteForm.updateMaterialCost ? 'Updated' : 'Pending',
       status: 'Delivered',
@@ -726,7 +735,6 @@ export default function DeliveryNoteView({
                         onChange={(e) => setAddNoteForm({ ...addNoteForm, owner: e.target.value })}
                         className="w-full pl-7 pr-7 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635] cursor-pointer"
                       >
-                        <option value="shemin">shemin</option>
                         {ownerOptions.map((o) => (
                           <option key={o} value={o}>
                             {o}
