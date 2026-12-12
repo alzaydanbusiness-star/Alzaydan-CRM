@@ -122,9 +122,20 @@ export default function DeliveryNoteView({
     }));
 
   /** Copy everything a tax invoice already holds into the delivery note form. */
-  const invoiceToForm = (inv, prev) => {
+  const invoiceToForm = (inv0, prev) => {
+    const custKey = String(inv0.customer || inv0.customerName || '').trim().toLowerCase();
+    const custRec = custKey
+      ? (customers || []).find((c) => String(c.name || c.customerName || c.company || '').trim().toLowerCase() === custKey)
+      : null;
+    const inv = {
+      ...inv0,
+      trn: inv0.customerTrn || inv0.trn || custRec?.trn || '',
+      customerAddress: inv0.customerAddress || custRec?.address || custRec?.location || '',
+      mobile: inv0.mobile || inv0.customerPhone || inv0.phone || custRec?.contactPhone || custRec?.phone || '',
+      orderNo: inv0.orderNo || inv0.orderRef || inv0.opportunityOrder || ''
+    };
     const emirate = EMIRATES.find((e) =>
-      [inv.paymentLocation, inv.customerLocation].some((v) => String(v || '').toLowerCase() === e.toLowerCase())
+      [inv.paymentLocation, inv.customerLocation, inv.customerAddress].some((v) => String(v || '').toLowerCase().includes(e.toLowerCase()))
     );
     const items = toItems(inv.products);
     return {
@@ -672,6 +683,33 @@ export default function DeliveryNoteView({
             </div>
 
             <form onSubmit={handleAddDeliveryNoteSubmit} className="space-y-5">
+              {/* Tax Invoice No.: picking one fills the whole form from that invoice */}
+              <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4">
+                <label className="block text-xs font-bold text-[#011635] mb-1">Tax Invoice No.</label>
+                <div className="relative max-w-xl">
+                  <select
+                    value={addNoteForm.invoice}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const rec = invoiceOptions.find((i) => i.no === val)?.rec;
+                      setAddNoteForm(rec ? invoiceToForm(rec, { ...addNoteForm, items: [] }) : { ...addNoteForm, invoice: val });
+                    }}
+                    className="w-full px-3 pr-8 h-[38px] bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-800 outline-none focus:border-[#011635] cursor-pointer appearance-none"
+                  >
+                    <option value="">Select a tax invoice to fill this delivery note</option>
+                    {invoiceOptions.map((i) => (
+                      <option key={i.no} value={i.no}>{i.label}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-4 h-4 text-slate-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1.5">
+                  {invoiceOptions.length === 0
+                    ? 'No tax invoices yet. Create one under Tax Invoice first, or fill the form by hand.'
+                    : 'Fills the customer, TRN, address, contact, LPO, reference, region and items from the invoice. You can still edit anything before submitting.'}
+                </p>
+              </div>
+
               {/* 2-Column Responsive Layout (Matching Image 1 Exactly) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
                 {/* ============ LEFT COLUMN ============ */}
@@ -763,7 +801,7 @@ export default function DeliveryNoteView({
                   {/* 5. Order * */}
                   <div>
                     <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
-                      Order <span className="text-rose-500">*</span>
+                      Order <span className="text-slate-400 font-normal">(optional)</span>
                     </label>
                     <div className="relative">
                       <select
@@ -823,30 +861,6 @@ export default function DeliveryNoteView({
                         <option value="JAFZA Central Store">JAFZA Central Store</option>
                         <option value="Sharjah Industrial Store">Sharjah Industrial Store</option>
                         <option value="Al Quoz Depot">Al Quoz Depot</option>
-                      </select>
-                      <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  {/* 8. Invoice */}
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">
-                      Invoice
-                    </label>
-                    <div className="relative">
-                      <select
-                        value={addNoteForm.invoice}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          const rec = invoiceOptions.find((i) => i.no === val)?.rec;
-                          setAddNoteForm(rec ? invoiceToForm(rec, addNoteForm) : { ...addNoteForm, invoice: val });
-                        }}
-                        className="w-full px-2.5 pr-7 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635] cursor-pointer"
-                      >
-                        <option value="">Select Invoice</option>
-                        {invoiceOptions.map((i) => (
-                          <option key={i.no} value={i.no}>{i.label}</option>
-                        ))}
                       </select>
                       <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
