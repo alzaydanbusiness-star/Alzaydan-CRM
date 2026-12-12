@@ -26,6 +26,7 @@ import ReportManager from './reports/ReportManager';
 import UsersDirectoryView from './users/UsersDirectoryView';
 import SettingsView from './settings/SettingsView';
 import InventoryView from './inventory/InventoryView';
+import SupplierManager from './suppliers/SupplierManager';
 import {
   getStoredUsers,
   syncUsersFromD1,
@@ -55,6 +56,7 @@ import { syncInventoryFromD1 } from '../../utils/inventoryStorage';
 export default function SuperAdminDashboard({
   initialNav = 'Dashboard',
   initialCustomerSubTab = 'Customer',
+  initialSupplierSubTab = 'Supplier',
   initialSalesSubTab = 'Opportunity'
 }) {
   const navigate = useNavigate();
@@ -113,6 +115,8 @@ export default function SuperAdminDashboard({
     return initialNav;
   });
 
+  const [supplierSubTab, setSupplierSubTab] = useState(initialSupplierSubTab);
+
   // Guard against unauthorized access to /employees, /users, /reports, or /settings
   useEffect(() => {
     if (isRep && (activeNav === 'Employees' || activeNav === 'Users' || location.pathname === '/employees' || location.pathname === '/users')) {
@@ -139,6 +143,7 @@ export default function SuperAdminDashboard({
       Users: '/users',
       Sales: '/sales',
       Inventory: '/inventory',
+      Suppliers: supplierSubTab === 'Contact' ? '/suppliers/contacts' : '/suppliers',
       Purchase: '/inventory',
       ...(canReports ? { Reports: '/reports' } : {}),
       ...(canSettings ? { Settings: '/settings' } : {})
@@ -147,7 +152,7 @@ export default function SuperAdminDashboard({
     if (targetPath && location.pathname !== targetPath) {
       navigate(targetPath, { replace: true });
     }
-  }, [activeNav, location.pathname, navigate]);
+  }, [activeNav, supplierSubTab, location.pathname, navigate]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [salesSubTab, setSalesSubTab] = useState(initialSalesSubTab);
@@ -156,7 +161,7 @@ export default function SuperAdminDashboard({
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [activeNav, salesSubTab, customerSubTab, navResetNonce]);
+  }, [activeNav, salesSubTab, customerSubTab, supplierSubTab, navResetNonce]);
 
   // Interactive Live Data States (Database-First from Cloudflare D1, Zero Mock Data)
   const [tasks, setTasks] = useState([]);
@@ -457,6 +462,8 @@ export default function SuperAdminDashboard({
         setSalesSubTab={setSalesSubTab}
         customerSubTab={customerSubTab}
         setCustomerSubTab={setCustomerSubTab}
+        supplierSubTab={supplierSubTab}
+        setSupplierSubTab={setSupplierSubTab}
         onTriggerNavReset={() => setNavResetNonce((n) => n + 1)}
       />
 
@@ -707,6 +714,11 @@ export default function SuperAdminDashboard({
           {/* Active Navigation: Inventory Management View (Replaces old Purchase placeholder) */}
           {(activeNav === 'Inventory' || activeNav === 'Purchase') && (
             <InventoryView />
+          )}
+
+          {/* Active Navigation: Suppliers & Supplier Contacts */}
+          {activeNav === 'Suppliers' && (
+            <SupplierManager activeTab={supplierSubTab} setActiveTab={setSupplierSubTab} />
           )}
         </main>
       </div>

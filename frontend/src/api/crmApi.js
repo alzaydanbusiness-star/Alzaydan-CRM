@@ -141,6 +141,23 @@ export async function deleteInventorySupplierFromApi(id) {
   });
 }
 
+export async function fetchSupplierContactsFromApi() {
+  return await apiFetch('/api/inventory-supplier-contacts');
+}
+
+export async function saveSupplierContactToApi(contact) {
+  return await apiFetch('/api/inventory-supplier-contacts', {
+    method: 'POST',
+    body: JSON.stringify(contact)
+  });
+}
+
+export async function deleteSupplierContactFromApi(id) {
+  return await apiFetch(`/api/inventory-supplier-contacts/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
+  });
+}
+
 // ==============================================================
 // 4. TAX INVOICES API
 // ==============================================================

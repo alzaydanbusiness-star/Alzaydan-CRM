@@ -17,7 +17,8 @@ import {
   ThumbsUp,
   ReceiptText,
   BadgeDollarSign,
-  Truck
+  Truck,
+  Factory
 } from 'lucide-react';
 import { AlZaydanCrest } from '../../../components/AlZaydanLogo';
 import { isSalesExecutive, canAccessSettings, canAccessReports } from '../../../utils/userDirectory';
@@ -31,6 +32,8 @@ export default function Sidebar({
   setSalesSubTab,
   customerSubTab = 'Customer',
   setCustomerSubTab,
+  supplierSubTab = 'Supplier',
+  setSupplierSubTab,
   onTriggerNavReset
 }) {
   // Dropdown state: open only when clicking or navigating to Customer/Sales, collapsed on Dashboard & others
@@ -104,6 +107,8 @@ export default function Sidebar({
       ? 'Customer'
       : activeNav === 'Sales'
       ? 'Sales'
+      : activeNav === 'Suppliers'
+      ? 'Supplier'
       : null;
 
   const navigationItems = [
@@ -139,6 +144,16 @@ export default function Sidebar({
       name: 'Inventory',
       tab: 'Inventory',
       icon: Boxes
+    },
+    {
+      name: 'Supplier',
+      tab: 'Suppliers',
+      icon: Factory,
+      hasDropdown: true,
+      subItems: [
+        { label: 'Supplier', subTab: 'Supplier', tab: 'Suppliers', icon: Factory },
+        { label: 'Contact', subTab: 'Contact', tab: 'Suppliers', icon: Contact }
+      ]
     },
     ...(canReports
       ? [
@@ -266,6 +281,8 @@ export default function Sidebar({
                             ? activeNav === 'Sales' && salesSubTab === sub.subTab
                             : item.tab === 'Customers' && sub.subTab
                             ? activeNav === 'Customers' && customerSubTab === sub.subTab
+                            : item.tab === 'Suppliers' && sub.subTab
+                            ? activeNav === 'Suppliers' && supplierSubTab === sub.subTab
                             : activeNav === sub.tab;
 
                         const SubIcon = sub.icon;
@@ -282,6 +299,9 @@ export default function Sidebar({
                               }
                               if (sub.subTab && item.tab === 'Customers' && setCustomerSubTab) {
                                 setCustomerSubTab(sub.subTab);
+                              }
+                              if (sub.subTab && item.tab === 'Suppliers' && setSupplierSubTab) {
+                                setSupplierSubTab(sub.subTab);
                               }
                               onTriggerNavReset?.();
                               setSidebarOpen(false);
