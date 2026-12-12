@@ -24,7 +24,8 @@ import {
   ExternalLink,
   FileText,
   Package,
-  Printer
+  Printer,
+  ImagePlus
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
@@ -48,6 +49,118 @@ import {
   fetchLeadsFromApi,
   saveLeadToApi
 } from '../../../api/crmApi';
+
+// Product photos: each product row can carry up to two pictures.
+// Images are downscaled and stored as JPEG data URLs on the product
+// (products[].images) so they persist with the opportunity record.
+const MAX_PRODUCT_IMAGES = 2;
+const PRODUCT_IMAGE_MAX_DIM = 800;
+
+const compressProductImage = (file) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Unsupported image'));
+      img.onload = () => {
+        const scale = Math.min(1, PRODUCT_IMAGE_MAX_DIM / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+const getProductImages = (p) => {
+  if (!p) return [];
+  const list = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+  if (list.length === 0 && p.image) list.push(p.image);
+  return list.slice(0, MAX_PRODUCT_IMAGES);
+};
+
+function ProductImagesField({ item, onAdd, onRemove, compact = false }) {
+  const [preview, setPreview] = useState(null);
+  const inputId = `product-img-${String(item.id).replace(/[^a-zA-Z0-9]/g, '')}`;
+  const images = getProductImages(item);
+  const size = compact ? 'w-12 h-12' : 'w-14 h-14';
+
+  return (
+    <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+      {images.map((src, i) => (
+        <div key={i} className={`relative ${size} rounded-lg border border-slate-200 bg-white overflow-hidden group`}>
+          <button
+            type="button"
+            onClick={() => setPreview(src)}
+            className="w-full h-full cursor-zoom-in"
+            title="Preview picture"
+          >
+            <img src={src} alt={`Product ${i + 1}`} className="w-full h-full object-cover" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onRemove(item.id, i)}
+            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-rose-600 text-white flex items-center justify-center shadow cursor-pointer"
+            title="Remove picture"
+          >
+            <X className="w-2.5 h-2.5 stroke-[3]" />
+          </button>
+        </div>
+      ))}
+      {images.length < MAX_PRODUCT_IMAGES && (
+        <label
+          htmlFor={inputId}
+          className={`${size} rounded-lg border border-dashed border-slate-300 bg-slate-50 hover:bg-white hover:border-[#16477A] text-slate-400 hover:text-[#16477A] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition`}
+          title="Add product picture"
+        >
+          <ImagePlus className="w-4 h-4" />
+          <span className="text-[9px] font-bold leading-none">Photo</span>
+          <input
+            id={inputId}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              const files = Array.from(e.target.files || []);
+              e.target.value = '';
+              if (files.length) onAdd(item.id, files);
+            }}
+          />
+        </label>
+      )}
+      <span className="text-[10px] text-slate-400">{images.length}/{MAX_PRODUCT_IMAGES} pictures</span>
+
+      {preview && (
+        <div
+          className="fixed inset-0 z-[200] bg-black/70 flex items-center justify-center p-6"
+          onClick={() => setPreview(null)}
+        >
+          <div className="relative max-w-3xl max-h-full" onClick={(e) => e.stopPropagation()}>
+            <img src={preview} alt="Product preview" className="max-w-full max-h-[80vh] rounded-xl shadow-2xl bg-white" />
+            <button
+              type="button"
+              onClick={() => setPreview(null)}
+              className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-slate-700 shadow flex items-center justify-center cursor-pointer"
+              title="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function OpportunityView({
   employees = [],
@@ -529,7 +642,8 @@ export default function OpportunityView({
       brand: '',
       quantity: 1,
       price: '',
-      total: 0
+      total: 0,
+      images: []
     };
     setAddOppForm((prev) => ({
       ...prev,
@@ -555,6 +669,45 @@ export default function OpportunityView({
         amount: sumTotal > 0 ? String(sumTotal) : prev.amount
       };
     });
+  };
+
+  const handleAddProductImages = async (id, files) => {
+    const current = (addOppForm.products || []).find((p) => p.id === id);
+    const slots = MAX_PRODUCT_IMAGES - getProductImages(current).length;
+    if (slots <= 0) {
+      toast.error(`Only ${MAX_PRODUCT_IMAGES} pictures per product`);
+      return;
+    }
+    const picked = files.filter((f) => f.type.startsWith('image/'));
+    if (picked.length === 0) {
+      toast.error('Please choose an image file');
+      return;
+    }
+    if (picked.length > slots) {
+      toast.info(`Only ${MAX_PRODUCT_IMAGES} pictures per product. Added the first ${slots}.`);
+    }
+    try {
+      const dataUrls = await Promise.all(picked.slice(0, slots).map(compressProductImage));
+      setAddOppForm((prev) => ({
+        ...prev,
+        products: (prev.products || []).map((p) =>
+          p.id === id
+            ? { ...p, image: undefined, images: [...getProductImages(p), ...dataUrls].slice(0, MAX_PRODUCT_IMAGES) }
+            : p
+        )
+      }));
+    } catch (err) {
+      toast.error(err.message || 'Could not add picture');
+    }
+  };
+
+  const handleRemoveProductImage = (id, index) => {
+    setAddOppForm((prev) => ({
+      ...prev,
+      products: (prev.products || []).map((p) =>
+        p.id === id ? { ...p, image: undefined, images: getProductImages(p).filter((_, i) => i !== index) } : p
+      )
+    }));
   };
 
   const handleRemoveProductRow = (id) => {
@@ -2368,6 +2521,12 @@ export default function OpportunityView({
                           onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
                           className="w-full px-3 py-1.5 bg-white border border-dashed border-slate-300 rounded-xl text-slate-600 outline-none focus:border-[#011635]"
                         />
+                        <ProductImagesField
+                          item={item}
+                          compact
+                          onAdd={handleAddProductImages}
+                          onRemove={handleRemoveProductImage}
+                        />
                         <div className="grid grid-cols-2 gap-2">
                           <input
                             type="text"
@@ -2418,7 +2577,7 @@ export default function OpportunityView({
                       <thead>
                         <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
                           <th className="py-2.5 px-3 w-10 text-center">#</th>
-                          <th className="py-2.5 px-3 min-w-[240px]">Item Name & Description <span className="text-rose-500">*</span></th>
+                          <th className="py-2.5 px-3 min-w-[240px]">Item Name, Description & Pictures <span className="text-rose-500">*</span></th>
                           <th className="py-2.5 px-3 min-w-[120px]">Item Code</th>
                           <th className="py-2.5 px-3 min-w-[120px]">Brand</th>
                           <th className="py-2.5 px-3 w-24 text-center">Quantity</th>
@@ -2447,6 +2606,11 @@ export default function OpportunityView({
                                 value={item.description || ''}
                                 onChange={(e) => handleUpdateProductRow(item.id, 'description', e.target.value)}
                                 className="w-full mt-1 px-2.5 py-1 bg-white border border-dashed border-slate-300 rounded-md text-[11px] text-slate-600 outline-none focus:border-[#16477A]"
+                              />
+                              <ProductImagesField
+                                item={item}
+                                onAdd={handleAddProductImages}
+                                onRemove={handleRemoveProductImage}
                               />
                             </td>
                             <td className="py-2 px-3">
@@ -2997,6 +3161,18 @@ export default function OpportunityView({
                               {(p.description || p.itemCode) && (
                                 <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
                                   {p.description || `Technical spec code: ${p.itemCode}`}
+                                </div>
+                              )}
+                              {getProductImages(p).length > 0 && (
+                                <div className="flex gap-1.5 mt-1.5">
+                                  {getProductImages(p).map((src, i) => (
+                                    <img
+                                      key={i}
+                                      src={src}
+                                      alt={`${p.itemName || 'Product'} ${i + 1}`}
+                                      className="w-12 h-12 rounded-md border border-slate-200 object-cover bg-white"
+                                    />
+                                  ))}
                                 </div>
                               )}
                             </td>
