@@ -1,58 +1,29 @@
 import React, { useState, useMemo } from 'react';
-import {
-  Building2,
-  Contact,
-  Boxes,
-  ArrowLeft,
-  ChevronRight,
-  Check,
-  X,
-  Plus,
-  Trash2,
-  Search,
-  Star
-} from 'lucide-react';
+import { Building2, Boxes, ArrowLeft, ChevronRight, Check, X, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  saveInventorySupplier,
-  saveSupplierContact,
-  deleteSupplierContact,
-  updateInventoryProduct
-} from '../../../utils/inventoryStorage';
+import { saveInventorySupplier, updateInventoryProduct } from '../../../utils/inventoryStorage';
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
 
 const inputCls =
   'w-full h-10 px-3.5 bg-slate-50/50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all';
-const smallInputCls =
-  'w-full h-9 px-3 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all';
 
 const DETAIL_FIELDS = [
-  { key: 'name', label: 'Supplier / Company Name', placeholder: 'e.g. Gulf Trading LLC', required: true, full: true },
-  { key: 'contact_person', label: 'Main Contact Person', placeholder: 'e.g. Ahmed Khan' },
-  { key: 'phone', label: 'Phone / Mobile', placeholder: 'e.g. +971 50 123 4567' },
+  { key: 'name', label: 'Supplier / Company Name', placeholder: 'e.g. Gulf Trading LLC', required: true },
+  { key: 'phone', label: 'Mobile', placeholder: 'e.g. +971 50 123 4567' },
+  { key: 'address', label: 'Location / Address', placeholder: 'e.g. Al Qusais, Dubai, UAE' },
+  { key: 'contact_person', label: 'Contact Person', placeholder: 'e.g. Ahmed Khan' },
   { key: 'email', label: 'Email', placeholder: 'e.g. sales@supplier.com', type: 'email' },
   { key: 'trn', label: 'TRN / VAT Number', placeholder: 'e.g. 100123456700003' },
-  { key: 'address', label: 'Address', placeholder: 'Street, area, city, country', full: true, multiline: true },
   { key: 'notes', label: 'Notes', placeholder: 'Payment terms, lead time, bank details...', full: true, multiline: true }
 ];
 
-let tempIdCounter = 0;
-const newContactRow = () => ({
-  _key: `new-${Date.now()}-${tempIdCounter++}`,
-  name: '',
-  role: '',
-  phone: '',
-  email: '',
-  is_primary: false
-});
-
 /**
  * Full-page Add / Edit Supplier.
- * Lets the user fill in supplier details, its contact people, and tick which
- * inventory products are bought from this supplier.
+ * Lets the user fill in supplier details and tick which inventory products
+ * are bought from this supplier.
  */
-export default function SupplierFormPage({ supplier, suppliers, contacts, products, categories, onCancel, onSaved }) {
+export default function SupplierFormPage({ supplier, suppliers, products, categories, onCancel, onSaved }) {
   const isEdit = !!supplier?.id;
 
   const [details, setDetails] = useState(() => ({
@@ -64,16 +35,6 @@ export default function SupplierFormPage({ supplier, suppliers, contacts, produc
     address: supplier?.address || '',
     notes: supplier?.notes || ''
   }));
-
-  const initialContacts = useMemo(
-    () => (isEdit ? contacts.filter((c) => c.supplier_id === supplier.id) : []),
-    // Only computed once for the form's starting state
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
-  );
-  const [contactRows, setContactRows] = useState(() =>
-    initialContacts.map((c) => ({ ...c, _key: c.id }))
-  );
 
   const initialProductIds = useMemo(
     () => new Set(isEdit ? products.filter((p) => p.supplier_id === supplier.id).map((p) => String(p.id)) : []),
@@ -123,17 +84,6 @@ export default function SupplierFormPage({ supplier, suppliers, contacts, produc
     });
   };
 
-  const updateContactRow = (key, field, value) => {
-    setContactRows((rows) =>
-      rows.map((r) => {
-        if (field === 'is_primary' && value) {
-          return { ...r, is_primary: r._key === key };
-        }
-        return r._key === key ? { ...r, [field]: value } : r;
-      })
-    );
-  };
-
   const handleSave = (e) => {
     e?.preventDefault();
     if (!details.name.trim()) {
@@ -144,55 +94,19 @@ export default function SupplierFormPage({ supplier, suppliers, contacts, produc
       toast.error('Please enter a valid supplier email address');
       return;
     }
-    const filledContacts = contactRows.filter(
-      (r) => r.name.trim() || r.phone.trim() || r.email.trim() || r.role.trim()
-    );
-    if (filledContacts.some((r) => !r.name.trim())) {
-      toast.error('Every contact needs a name (or remove the empty row)');
-      return;
-    }
-    if (filledContacts.some((r) => r.email && !EMAIL_RE.test(r.email.trim()))) {
-      toast.error('Please enter a valid email for each contact');
-      return;
-    }
-
     // 1. Supplier
     const saved = saveInventorySupplier({ ...details, id: supplier?.id });
     if (!saved) return;
 
-    // 2. Contacts: upsert kept rows, delete removed ones
-    const keptIds = new Set();
-    const savedContacts = filledContacts.map((r) => {
-      const c = saveSupplierContact({
-        id: r.id,
-        supplier_id: saved.id,
-        name: r.name,
-        role: r.role,
-        phone: r.phone,
-        email: r.email,
-        notes: r.notes,
-        is_primary: r.is_primary
-      });
-      if (c) keptIds.add(c.id);
-      return c;
-    });
-    initialContacts.forEach((c) => {
-      if (!keptIds.has(c.id)) deleteSupplierContact(c.id);
-    });
-
-    // 3. Products: link ticked ones to this supplier, unlink unticked ones
-    const primaryContactId = savedContacts.find((c) => c?.is_primary)?.id || '';
+    // 2. Products: link ticked ones to this supplier, unlink unticked ones
     let linked = 0;
     let unlinked = 0;
     products.forEach((p) => {
       const id = String(p.id);
       const shouldLink = selectedProductIds.has(id);
       if (shouldLink && p.supplier_id !== saved.id) {
-        updateInventoryProduct(p.id, { supplier_id: saved.id, supplier_contact_id: primaryContactId });
+        updateInventoryProduct(p.id, { supplier_id: saved.id, supplier_contact_id: '' });
         linked += 1;
-      } else if (shouldLink && p.supplier_contact_id && !keptIds.has(p.supplier_contact_id)) {
-        // Its contact was removed from this supplier
-        updateInventoryProduct(p.id, { supplier_contact_id: primaryContactId });
       } else if (!shouldLink && p.supplier_id === saved.id) {
         updateInventoryProduct(p.id, { supplier_id: '', supplier_contact_id: '' });
         unlinked += 1;
@@ -233,7 +147,7 @@ export default function SupplierFormPage({ supplier, suppliers, contacts, produc
                 {isEdit ? `Edit Supplier: ${supplier.name}` : 'Add New Supplier'}
               </h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                Enter the supplier's details and contact people, and tick the inventory products you buy from them.
+                Enter the supplier's details and tick the inventory products you buy from them.
               </p>
             </div>
           </div>
@@ -259,9 +173,9 @@ export default function SupplierFormPage({ supplier, suppliers, contacts, produc
       </div>
 
       <form onSubmit={handleSave} className="space-y-6">
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div>
           {/* Supplier details */}
-          <div className="xl:col-span-5 bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-5">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
                 <Building2 className="w-4 h-4 text-blue-600" />
@@ -269,9 +183,9 @@ export default function SupplierFormPage({ supplier, suppliers, contacts, produc
               </div>
               <span className="text-[11px] font-semibold text-slate-400">Required fields marked with *</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
               {DETAIL_FIELDS.map((f) => (
-                <div key={f.key} className={`space-y-1.5 ${f.full ? 'sm:col-span-2' : ''}`}>
+                <div key={f.key} className={`space-y-1.5 ${f.full ? 'sm:col-span-2 lg:col-span-3' : ''}`}>
                   <label className="font-bold text-slate-700 flex items-center gap-1">
                     <span>{f.label}</span>
                     {f.required && <span className="text-red-500">*</span>}
@@ -299,93 +213,6 @@ export default function SupplierFormPage({ supplier, suppliers, contacts, produc
             </div>
           </div>
 
-          {/* Contacts */}
-          <div className="xl:col-span-7 bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
-                <Contact className="w-4 h-4 text-blue-600" />
-                <span>Contact People ({contactRows.length})</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setContactRows((rows) => [...rows, newContactRow()])}
-                className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3 h-3 stroke-[2.5]" />
-                <span>Add Contact</span>
-              </button>
-            </div>
-            {contactRows.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                <Contact className="w-8 h-8 mx-auto text-slate-300 mb-2 stroke-1" />
-                No contact people yet.{' '}
-                <button
-                  type="button"
-                  onClick={() => setContactRows([newContactRow()])}
-                  className="font-bold text-blue-600 hover:underline cursor-pointer"
-                >
-                  Add a contact
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {contactRows.map((r, idx) => (
-                  <div key={r._key} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-slate-500">Contact {idx + 1}</span>
-                      <div className="flex items-center gap-3">
-                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={!!r.is_primary}
-                            onChange={(e) => updateContactRow(r._key, 'is_primary', e.target.checked)}
-                            className="w-3.5 h-3.5 accent-[#003579]"
-                          />
-                          <Star className="w-3 h-3 text-amber-500" />
-                          <span>Primary</span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setContactRows((rows) => rows.filter((x) => x._key !== r._key))}
-                          className="text-[11px] text-rose-600 hover:text-rose-800 font-bold flex items-center gap-0.5 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Remove</span>
-                        </button>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                      <input
-                        placeholder="Name *"
-                        value={r.name}
-                        onChange={(e) => updateContactRow(r._key, 'name', e.target.value)}
-                        className={smallInputCls}
-                      />
-                      <input
-                        placeholder="Role (e.g. Sales Manager)"
-                        value={r.role}
-                        onChange={(e) => updateContactRow(r._key, 'role', e.target.value)}
-                        className={smallInputCls}
-                      />
-                      <input
-                        placeholder="Phone"
-                        value={r.phone}
-                        onChange={(e) => updateContactRow(r._key, 'phone', e.target.value)}
-                        className={smallInputCls}
-                      />
-                      <input
-                        type="email"
-                        placeholder="Email"
-                        value={r.email}
-                        onChange={(e) => updateContactRow(r._key, 'email', e.target.value)}
-                        className={smallInputCls}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
         {/* Products from this supplier */}

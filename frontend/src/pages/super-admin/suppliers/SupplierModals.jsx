@@ -25,11 +25,11 @@ export const EMPTY_SUPPLIER_CONTACT = {
 
 const SUPPLIER_FIELDS = [
   { key: 'name', label: 'Supplier / Company Name', placeholder: 'e.g. Gulf Trading LLC', required: true, full: true },
-  { key: 'contact_person', label: 'Main Contact Person', placeholder: 'e.g. Ahmed Khan' },
-  { key: 'phone', label: 'Phone / Mobile', placeholder: 'e.g. +971 50 123 4567' },
+  { key: 'phone', label: 'Mobile', placeholder: 'e.g. +971 50 123 4567' },
+  { key: 'address', label: 'Location / Address', placeholder: 'e.g. Al Qusais, Dubai, UAE' },
+  { key: 'contact_person', label: 'Contact Person', placeholder: 'e.g. Ahmed Khan' },
   { key: 'email', label: 'Email', placeholder: 'e.g. sales@supplier.com', type: 'email' },
-  { key: 'trn', label: 'TRN / VAT Number', placeholder: 'e.g. 100123456700003' },
-  { key: 'address', label: 'Address', placeholder: 'Street, area, city, country', full: true, multiline: true },
+  { key: 'trn', label: 'TRN / VAT Number', placeholder: 'e.g. 100123456700003', full: true },
   { key: 'notes', label: 'Notes', placeholder: 'Payment terms, lead time, bank details...', full: true, multiline: true }
 ];
 
