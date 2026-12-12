@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   FileText,
   Search,
@@ -12,7 +12,8 @@ import {
   X,
   PackageCheck,
   User,
-  Calendar
+  Calendar,
+  ArrowLeft
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
@@ -41,7 +42,10 @@ export default function DeliveryNoteView({
   orders = [],
   invoices = [],
   deliveryNotes: deliveryNotesProp,
-  setDeliveryNotes: setDeliveryNotesProp
+  setDeliveryNotes: setDeliveryNotesProp,
+  prefillInvoice = null,
+  onPrefillUsed = null,
+  onViewModeChange = null
 }) {
   // Filter States
   const [filterOwner, setFilterOwner] = useState('All Owners');
@@ -107,6 +111,64 @@ export default function DeliveryNoteView({
     () => (orders || []).map((o) => ({ no: orderNoOf(o), label: [orderNoOf(o), o.customer || o.customerName].filter(Boolean).join(' - '), rec: o })).filter((o) => o.no),
     [orders]
   );
+  const EMIRATES = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Umm Al-Quwain', 'Ras Al-Khaimah', 'Fujairah'];
+  const toItems = (products) =>
+    (Array.isArray(products) ? products : []).map((p) => ({
+      name: p.itemName || p.name || 'Item',
+      code: p.itemCode || p.code || '',
+      description: p.description || '',
+      qty: parseFloat(p.quantity ?? p.qty) || 1,
+      unit: p.uom || p.unit || 'Nos'
+    }));
+
+  /** Copy everything a tax invoice already holds into the delivery note form. */
+  const invoiceToForm = (inv, prev) => {
+    const emirate = EMIRATES.find((e) =>
+      [inv.paymentLocation, inv.customerLocation].some((v) => String(v || '').toLowerCase() === e.toLowerCase())
+    );
+    const items = toItems(inv.products);
+    return {
+      ...prev,
+      invoice: invoiceNoOf(inv),
+      order: orderOptions.some((o) => o.no === (inv.orderNo || inv.referenceNumber)) ? inv.orderNo || inv.referenceNumber : prev.order,
+      orderNumber: inv.orderNo || inv.referenceNumber || prev.orderNumber,
+      orderName: prev.orderName || inv.name || inv.opportunity || '',
+      customer: inv.customer || inv.customerName || prev.customer,
+      customerTrn: inv.trn || inv.customerTrn || prev.customerTrn,
+      customerAddress: inv.customerAddress || prev.customerAddress,
+      location: inv.customerAddress || inv.customerLocation || prev.location,
+      stateRegion: emirate || prev.stateRegion,
+      contactNumber: inv.mobile || inv.contactMobile || prev.contactNumber,
+      receivedBy: inv.attention || inv.contactPerson || prev.receivedBy,
+      lpo: inv.lpoNumber || inv.lpo || prev.lpo,
+      lpoDate: inv.lpoDate || prev.lpoDate,
+      reference: inv.referenceNumber || prev.reference,
+      items: items.length > 0 ? items : prev.items
+    };
+  };
+
+  /** Copy a sales order's customer, LPO and items into the form, keeping what is already filled. */
+  const orderToForm = (rec, prev) => {
+    const items = toItems(rec.products);
+    return {
+      ...prev,
+      orderName: rec.name || rec.orderName || rec.opportunity || prev.orderName,
+      customer: prev.customer || rec.customer || rec.customerName || '',
+      customerTrn: prev.customerTrn || rec.trn || rec.customerTrn || '',
+      customerAddress: prev.customerAddress || rec.customerAddress || '',
+      lpo: prev.lpo || rec.lpoNumber || '',
+      lpoDate: prev.lpoDate || rec.lpoDate || '',
+      items: prev.items.length > 0 ? prev.items : items
+    };
+  };
+
+  const updateItem = (idx, patch) =>
+    setAddNoteForm((prev) => ({ ...prev, items: prev.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)) }));
+  const addItem = () =>
+    setAddNoteForm((prev) => ({ ...prev, items: [...prev.items, { name: '', code: '', description: '', qty: 1, unit: 'Nos' }] }));
+  const removeItem = (idx) =>
+    setAddNoteForm((prev) => ({ ...prev, items: prev.items.filter((_, i) => i !== idx) }));
+
   const invoiceOptions = useMemo(
     () => (invoices || []).map((i) => ({ no: invoiceNoOf(i), label: [invoiceNoOf(i), i.customer || i.customerName].filter(Boolean).join(' - '), rec: i })).filter((i) => i.no),
     [invoices]
@@ -133,8 +195,28 @@ export default function DeliveryNoteView({
     contactNumber: '',
     reference: '',
     remarks: '',
-    updateMaterialCost: true
+    updateMaterialCost: true,
+    customer: '',
+    customerTrn: '',
+    customerAddress: '',
+    items: []
   });
+
+  // "Create Delivery Note" on a tax invoice opens the form filled from that invoice.
+  useEffect(() => {
+    if (!prefillInvoice) return;
+    setAddNoteForm((prev) => invoiceToForm(prefillInvoice, { ...prev, items: [] }));
+    setIsAddModalOpen(true);
+    if (onPrefillUsed) onPrefillUsed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillInvoice]);
+
+  // Let the Sales page hide the mobile tab bar while the full-page form is open.
+  useEffect(() => {
+    if (!onViewModeChange) return;
+    const mode = isAddModalOpen ? 'create' : 'list';
+    Promise.resolve().then(() => onViewModeChange(mode));
+  }, [isAddModalOpen, onViewModeChange]);
 
   const resetFilters = () => {
     setFilterOwner('All Owners');
@@ -184,30 +266,27 @@ export default function DeliveryNoteView({
       return;
     }
 
-    // Customer and items come from the selected sales order, else the selected invoice.
     const orderNo = addNoteForm.orderNumber || addNoteForm.order || '';
     const orderRec = orderOptions.find((o) => o.no === orderNo)?.rec;
     const invoiceRec = invoiceOptions.find((i) => i.no === addNoteForm.invoice)?.rec;
-    const source = orderRec || invoiceRec || null;
-    const sourceItems = Array.isArray(source?.products) ? source.products : [];
-    const items = sourceItems.length > 0
-      ? sourceItems.map((p) => ({
-          name: p.itemName || p.name || 'Item',
-          code: p.itemCode || '',
-          description: p.description || '',
-          qty: parseFloat(p.quantity) || 1,
-          unit: p.uom || p.unit || 'Nos'
-        }))
-      : [{ name: addNoteForm.orderName || 'Goods as per order', qty: 1, unit: 'Lot' }];
+    const source = invoiceRec || orderRec || null;
+    const formItems = addNoteForm.items.filter((it) => String(it.name || '').trim());
+    const items = formItems.length > 0
+      ? formItems.map((it) => ({ ...it, qty: parseFloat(it.qty) || 0 }))
+      : toItems(source?.products);
+    if (items.length === 0) {
+      toast.error('Add at least one item to deliver');
+      return;
+    }
 
     const newNote = {
       id: Date.now(),
       owner: addNoteForm.owner || defaultOwner,
       number: addNoteForm.deliveryNumber.trim() || nextDeliveryNumber(deliveryNotes),
       date: addNoteForm.date || todayDdMmYyyy(),
-      customer: source?.customer || source?.customerName || '',
-      customerTrn: source?.trn || source?.customerTrn || '',
-      customerAddress: source?.customerAddress || '',
+      customer: addNoteForm.customer || source?.customer || source?.customerName || '',
+      customerTrn: addNoteForm.customerTrn || source?.trn || source?.customerTrn || '',
+      customerAddress: addNoteForm.customerAddress || source?.customerAddress || '',
       order: orderNo,
       invoice: addNoteForm.invoice || '',
       type: addNoteForm.type,
@@ -242,9 +321,17 @@ export default function DeliveryNoteView({
       reference: '',
       remarks: '',
       lpo: '',
-      lpoDate: ''
+      lpoDate: '',
+      order: '',
+      invoice: '',
+      customer: '',
+      customerTrn: '',
+      customerAddress: '',
+      items: []
     }));
   };
+
+  const closeForm = () => setIsAddModalOpen(false);
 
   const handleDeleteNote = (id) => {
     setDeliveryNotes(deliveryNotes.filter((n) => n.id !== id));
@@ -253,6 +340,8 @@ export default function DeliveryNoteView({
 
   return (
     <div className="space-y-4">
+      {!isAddModalOpen && (
+      <>
       {/* ============================================================== */}
       {/* 1. FILTER CARD (Matching Reference Image Layout)               */}
       {/* ============================================================== */}
@@ -554,29 +643,37 @@ export default function DeliveryNoteView({
         </div>
       </div>
 
+      </>
+      )}
+
       {/* ============================================================== */}
-      {/* 3. MODAL: ADD DELIVERY NOTE (Matching Reference Image 1)       */}
+      {/* 3. FULL PAGE: ADD DELIVERY NOTE                                */}
       {/* ============================================================== */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-[680px] w-full p-4 sm:p-5 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150 my-auto max-h-[96vh] flex flex-col">
-            {/* Modal Header: Add Delivery Note | X */}
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 mb-3 shrink-0">
-              <h3 className="font-bold text-sm text-slate-900">
-                Add Delivery Note
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(false)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 sm:p-6">
+          <div>
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100 mb-5">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={closeForm}
+                  className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+                <div>
+                  <h3 className="font-bold text-base text-slate-900">Add Delivery Note</h3>
+                  {addNoteForm.invoice && (
+                    <p className="text-[11px] text-slate-500">Filled from Tax Invoice {addNoteForm.invoice}. Check the details, then submit.</p>
+                  )}
+                </div>
+              </div>
             </div>
 
-            <form onSubmit={handleAddDeliveryNoteSubmit} className="flex-1 overflow-y-auto pr-1 space-y-3">
+            <form onSubmit={handleAddDeliveryNoteSubmit} className="space-y-5">
               {/* 2-Column Responsive Layout (Matching Image 1 Exactly) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
                 {/* ============ LEFT COLUMN ============ */}
                 <div className="space-y-2">
                   {/* 1. Owner */}
@@ -674,14 +771,8 @@ export default function DeliveryNoteView({
                         onChange={(e) => {
                           const val = e.target.value;
                           const rec = orderOptions.find((o) => o.no === val)?.rec;
-                          setAddNoteForm({
-                            ...addNoteForm,
-                            order: val,
-                            orderNumber: val,
-                            orderName: rec ? String(rec.name || rec.orderName || rec.opportunity || rec.customer || '') : '',
-                            lpo: addNoteForm.lpo || rec?.lpoNumber || '',
-                            lpoDate: addNoteForm.lpoDate || rec?.lpoDate || ''
-                          });
+                          const base = { ...addNoteForm, order: val, orderNumber: val };
+                          setAddNoteForm(rec ? orderToForm(rec, base) : base);
                         }}
                         className="w-full px-2.5 pr-7 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635] cursor-pointer"
                       >
@@ -745,7 +836,11 @@ export default function DeliveryNoteView({
                     <div className="relative">
                       <select
                         value={addNoteForm.invoice}
-                        onChange={(e) => setAddNoteForm({ ...addNoteForm, invoice: e.target.value })}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const rec = invoiceOptions.find((i) => i.no === val)?.rec;
+                          setAddNoteForm(rec ? invoiceToForm(rec, addNoteForm) : { ...addNoteForm, invoice: val });
+                        }}
                         className="w-full px-2.5 pr-7 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635] cursor-pointer"
                       >
                         <option value="">Select Invoice</option>
@@ -912,6 +1007,122 @@ export default function DeliveryNoteView({
                 </div>
               </div>
 
+              {/* Customer (Bill To) */}
+              <div className="border-t border-slate-100 pt-4">
+                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide mb-2">Customer (Bill To)</h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Customer</label>
+                    <input
+                      type="text"
+                      list="dn-customer-list"
+                      placeholder="Customer name"
+                      value={addNoteForm.customer}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const rec = (customers || []).find((c) => String(c.name || c.customerName || '').toLowerCase() === val.toLowerCase());
+                        setAddNoteForm({
+                          ...addNoteForm,
+                          customer: val,
+                          customerTrn: addNoteForm.customerTrn || rec?.trn || '',
+                          customerAddress: addNoteForm.customerAddress || rec?.address || ''
+                        });
+                      }}
+                      className="w-full px-2.5 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635]"
+                    />
+                    <datalist id="dn-customer-list">
+                      {(customers || []).map((c, i) => (
+                        <option key={c.id || i} value={c.name || c.customerName} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Customer TRN</label>
+                    <input
+                      type="text"
+                      placeholder="TRN"
+                      value={addNoteForm.customerTrn}
+                      onChange={(e) => setAddNoteForm({ ...addNoteForm, customerTrn: e.target.value })}
+                      className="w-full px-2.5 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs font-mono text-slate-800 outline-none focus:bg-white focus:border-[#011635]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 mb-0.5">Customer Address</label>
+                    <input
+                      type="text"
+                      placeholder="Address"
+                      value={addNoteForm.customerAddress}
+                      onChange={(e) => setAddNoteForm({ ...addNoteForm, customerAddress: e.target.value })}
+                      className="w-full px-2.5 h-[30px] bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:bg-white focus:border-[#011635]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Items to deliver */}
+              <div className="border-t border-slate-100 pt-4">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">Items to Deliver</h4>
+                  <button
+                    type="button"
+                    onClick={addItem}
+                    className="px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700 flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" /> Add Item
+                  </button>
+                </div>
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-xs min-w-[640px]">
+                    <thead className="bg-[#011635] text-white">
+                      <tr>
+                        <th className="py-2 px-2 w-8 text-center font-semibold">#</th>
+                        <th className="py-2 px-2 text-left font-semibold">Item</th>
+                        <th className="py-2 px-2 text-left font-semibold w-32">Code</th>
+                        <th className="py-2 px-2 text-left font-semibold">Description</th>
+                        <th className="py-2 px-2 text-center font-semibold w-20">Unit</th>
+                        <th className="py-2 px-2 text-right font-semibold w-20">Qty</th>
+                        <th className="py-2 px-2 w-8" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {addNoteForm.items.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-5 text-center text-slate-400 text-[11px]">
+                            Pick a Tax Invoice or Order above to fill the items, or click Add Item.
+                          </td>
+                        </tr>
+                      ) : (
+                        addNoteForm.items.map((it, idx) => (
+                          <tr key={idx}>
+                            <td className="py-1.5 px-2 text-center text-slate-500">{idx + 1}</td>
+                            <td className="py-1.5 px-2">
+                              <input value={it.name} onChange={(e) => updateItem(idx, { name: e.target.value })} placeholder="Item name" className="w-full px-2 h-[28px] bg-slate-50 border border-slate-200 rounded text-xs outline-none focus:bg-white focus:border-[#011635]" />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input value={it.code} onChange={(e) => updateItem(idx, { code: e.target.value })} className="w-full px-2 h-[28px] bg-slate-50 border border-slate-200 rounded text-xs font-mono outline-none focus:bg-white focus:border-[#011635]" />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input value={it.description} onChange={(e) => updateItem(idx, { description: e.target.value })} className="w-full px-2 h-[28px] bg-slate-50 border border-slate-200 rounded text-xs outline-none focus:bg-white focus:border-[#011635]" />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input value={it.unit} onChange={(e) => updateItem(idx, { unit: e.target.value })} className="w-full px-2 h-[28px] bg-slate-50 border border-slate-200 rounded text-xs text-center outline-none focus:bg-white focus:border-[#011635]" />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input type="number" min="0" step="any" value={it.qty} onChange={(e) => updateItem(idx, { qty: e.target.value })} className="w-full px-2 h-[28px] bg-slate-50 border border-slate-200 rounded text-xs text-right font-mono outline-none focus:bg-white focus:border-[#011635]" />
+                            </td>
+                            <td className="py-1.5 px-2 text-center">
+                              <button type="button" onClick={() => removeItem(idx)} className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer" title="Remove item">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
               {/* Bottom Actions Row: Checkbox on Left | [Close] [Submit] on Right */}
               <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
                 <label className="flex items-center gap-1.5 cursor-pointer select-none">
@@ -929,7 +1140,7 @@ export default function DeliveryNoteView({
                 <div className="flex items-center gap-2 self-end sm:self-auto">
                   <button
                     type="button"
-                    onClick={() => setIsAddModalOpen(false)}
+                    onClick={closeForm}
                     className="px-3.5 py-1 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold transition text-xs cursor-pointer shadow-2xs"
                   >
                     Close
