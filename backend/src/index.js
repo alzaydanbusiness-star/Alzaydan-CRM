@@ -184,6 +184,17 @@ const SCHEMA_STATEMENTS = [
     notes TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS inventory_supplier_contacts (
+    id TEXT PRIMARY KEY,
+    supplier_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    role TEXT,
+    phone TEXT,
+    email TEXT,
+    notes TEXT,
+    is_primary INTEGER DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
   `CREATE TABLE IF NOT EXISTS inventory_categories (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -267,7 +278,8 @@ const ALTER_STATEMENTS = [
   'ALTER TABLE customers ADD COLUMN data_json TEXT',
   'ALTER TABLE tasks ADD COLUMN data_json TEXT',
   'ALTER TABLE inventory_products ADD COLUMN shipping_cost REAL DEFAULT 0',
-  'ALTER TABLE inventory_products ADD COLUMN supplier_id TEXT'
+  'ALTER TABLE inventory_products ADD COLUMN supplier_id TEXT',
+  'ALTER TABLE inventory_products ADD COLUMN supplier_contact_id TEXT'
 ];
 
 let schemaReadyPromise = null;
@@ -873,6 +885,7 @@ app.get('/api/inventory', async (c) => {
         image2: p.spec_image || '',
         description: p.description || '',
         supplier_id: p.supplier_id || '',
+        supplier_contact_id: p.supplier_contact_id || '',
         status,
         created_at: p.created_at
       };
@@ -893,8 +906,8 @@ app.post('/api/inventory', async (c) => {
 
     await c.env.DB.prepare(
       `INSERT OR REPLACE INTO inventory_products
-       (id, product_name, product_code, category, selling_price, purchase_price, shipping_cost, stock_quantity, unit, low_stock_alert, primary_image, spec_image, description, supplier_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, product_name, product_code, category, selling_price, purchase_price, shipping_cost, stock_quantity, unit, low_stock_alert, primary_image, spec_image, description, supplier_id, supplier_contact_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       name,
@@ -909,7 +922,8 @@ app.post('/api/inventory', async (c) => {
       b.product_image || b.image1 || b.primary_image || '',
       b.product_image2 || b.image2 || b.spec_image || '',
       b.description || '',
-      b.supplier_id || ''
+      b.supplier_id || '',
+      b.supplier_contact_id || ''
     ).run();
     return c.json({ success: true, id });
   } catch (err) {
@@ -994,7 +1008,61 @@ app.delete('/api/inventory-suppliers/:id', async (c) => {
     await ensureSchema(c.env.DB);
     const id = decodeURIComponent(c.req.param('id'));
     await c.env.DB.prepare('DELETE FROM inventory_suppliers WHERE id = ?').bind(id).run();
-    await c.env.DB.prepare("UPDATE inventory_products SET supplier_id = '' WHERE supplier_id = ?").bind(id).run();
+    await c.env.DB.prepare('DELETE FROM inventory_supplier_contacts WHERE supplier_id = ?').bind(id).run();
+    await c.env.DB.prepare("UPDATE inventory_products SET supplier_id = '', supplier_contact_id = '' WHERE supplier_id = ?").bind(id).run();
+    return c.json({ success: true });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get('/api/inventory-supplier-contacts', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const { results } = await c.env.DB.prepare(
+      'SELECT * FROM inventory_supplier_contacts ORDER BY is_primary DESC, name ASC'
+    ).all();
+    return c.json(results || []);
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/inventory-supplier-contacts', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const b = await c.req.json();
+    const name = String(b.name || '').trim();
+    const supplierId = String(b.supplier_id || '').trim();
+    if (!name) return c.json({ error: 'Contact name is required' }, 400);
+    if (!supplierId) return c.json({ error: 'Supplier is required' }, 400);
+    const id = String(b.id || `scon-${Date.now()}`);
+    await c.env.DB.prepare(
+      `INSERT OR REPLACE INTO inventory_supplier_contacts
+       (id, supplier_id, name, role, phone, email, notes, is_primary)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      id,
+      supplierId,
+      name,
+      b.role || '',
+      b.phone || '',
+      b.email || '',
+      b.notes || '',
+      b.is_primary ? 1 : 0
+    ).run();
+    return c.json({ success: true, id });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.delete('/api/inventory-supplier-contacts/:id', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
+    await c.env.DB.prepare('DELETE FROM inventory_supplier_contacts WHERE id = ?').bind(id).run();
+    await c.env.DB.prepare("UPDATE inventory_products SET supplier_contact_id = '' WHERE supplier_contact_id = ?").bind(id).run();
     return c.json({ success: true });
   } catch (err) {
     return c.json({ error: err.message }, 500);

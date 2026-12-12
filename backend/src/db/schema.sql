@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS inventory_products (
   spec_image TEXT,
   description TEXT,
   supplier_id TEXT,
+  supplier_contact_id TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -154,6 +155,19 @@ CREATE TABLE IF NOT EXISTS inventory_suppliers (
   address TEXT,
   trn TEXT,
   notes TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8c. SUPPLIER CONTACT PEOPLE (several per supplier)
+CREATE TABLE IF NOT EXISTS inventory_supplier_contacts (
+  id TEXT PRIMARY KEY,
+  supplier_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT,
+  phone TEXT,
+  email TEXT,
+  notes TEXT,
+  is_primary INTEGER DEFAULT 0,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 

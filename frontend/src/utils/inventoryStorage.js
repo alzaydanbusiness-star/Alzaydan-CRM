@@ -8,7 +8,10 @@ import {
   saveInventoryCategoryToApi,
   fetchInventorySuppliersFromApi,
   saveInventorySupplierToApi,
-  deleteInventorySupplierFromApi
+  deleteInventorySupplierFromApi,
+  fetchSupplierContactsFromApi,
+  saveSupplierContactToApi,
+  deleteSupplierContactFromApi
 } from '../api/crmApi';
 
 export const DEFAULT_INVENTORY_CATEGORIES = [
@@ -34,6 +37,7 @@ export const INITIAL_INVENTORY_PRODUCTS = [];
 let memoryProductsCache = [];
 let memoryCategoriesCache = [...DEFAULT_INVENTORY_CATEGORIES];
 let memorySuppliersCache = [];
+let memorySupplierContactsCache = [];
 
 export function getDeletedInventoryIds() {
   return [];
@@ -72,6 +76,7 @@ export function sanitizeProduct(p) {
     product_image: p.product_image || p.image1 || '',
     product_image2: p.product_image2 || p.image2 || '',
     supplier_id: String(p.supplier_id || '').trim(),
+    supplier_contact_id: String(p.supplier_contact_id || '').trim(),
     status,
     created_at: p.created_at || new Date().toISOString().split('T')[0],
     updated_at: p.updated_at || new Date().toISOString().split('T')[0]
@@ -152,11 +157,80 @@ export function saveInventorySupplier(data) {
 
 export function deleteInventorySupplier(id) {
   memorySuppliersCache = memorySuppliersCache.filter((s) => String(s.id) !== String(id));
+  memorySupplierContactsCache = memorySupplierContactsCache.filter((c) => String(c.supplier_id) !== String(id));
   memoryProductsCache = memoryProductsCache.map((p) =>
-    String(p.supplier_id) === String(id) ? { ...p, supplier_id: '' } : p
+    String(p.supplier_id) === String(id) ? { ...p, supplier_id: '', supplier_contact_id: '' } : p
   );
   window.dispatchEvent(new Event('alzaydan_inventory_updated'));
   deleteInventorySupplierFromApi(id).catch((err) => console.error('Failed to delete supplier from D1:', err));
+  return true;
+}
+
+// ==============================================================
+// SUPPLIER CONTACT PEOPLE (several per supplier)
+// ==============================================================
+export function sanitizeSupplierContact(c) {
+  return {
+    id: c.id ? String(c.id) : `scon-${Date.now()}`,
+    supplier_id: String(c.supplier_id || '').trim(),
+    name: String(c.name || '').trim(),
+    role: String(c.role || '').trim(),
+    phone: String(c.phone || '').trim(),
+    email: String(c.email || '').trim(),
+    notes: String(c.notes || '').trim(),
+    is_primary: c.is_primary === true || Number(c.is_primary) === 1
+  };
+}
+
+function sortContacts(list) {
+  return [...list].sort(
+    (a, b) => Number(b.is_primary) - Number(a.is_primary) || a.name.localeCompare(b.name)
+  );
+}
+
+export function getStoredSupplierContacts() {
+  return memorySupplierContactsCache;
+}
+
+export function getContactsForSupplier(supplierId) {
+  if (!supplierId) return [];
+  return memorySupplierContactsCache.filter((c) => String(c.supplier_id) === String(supplierId));
+}
+
+// Creates a contact, or updates it when data.id matches an existing one.
+// Marking a contact as primary clears the flag on the supplier's other contacts.
+export function saveSupplierContact(data) {
+  const clean = sanitizeSupplierContact(data);
+  if (!clean.name || !clean.supplier_id) return null;
+  let next = memorySupplierContactsCache.some((c) => c.id === clean.id)
+    ? memorySupplierContactsCache.map((c) => (c.id === clean.id ? clean : c))
+    : [...memorySupplierContactsCache, clean];
+  const demoted = [];
+  if (clean.is_primary) {
+    next = next.map((c) => {
+      if (c.id !== clean.id && c.supplier_id === clean.supplier_id && c.is_primary) {
+        const updated = { ...c, is_primary: false };
+        demoted.push(updated);
+        return updated;
+      }
+      return c;
+    });
+  }
+  memorySupplierContactsCache = sortContacts(next);
+  window.dispatchEvent(new Event('alzaydan_inventory_updated'));
+  [clean, ...demoted].forEach((c) =>
+    saveSupplierContactToApi(c).catch((err) => console.error('Failed to save supplier contact to D1:', err))
+  );
+  return clean;
+}
+
+export function deleteSupplierContact(id) {
+  memorySupplierContactsCache = memorySupplierContactsCache.filter((c) => String(c.id) !== String(id));
+  memoryProductsCache = memoryProductsCache.map((p) =>
+    String(p.supplier_contact_id) === String(id) ? { ...p, supplier_contact_id: '' } : p
+  );
+  window.dispatchEvent(new Event('alzaydan_inventory_updated'));
+  deleteSupplierContactFromApi(id).catch((err) => console.error('Failed to delete supplier contact from D1:', err));
   return true;
 }
 
@@ -172,13 +246,19 @@ export function saveStoredInventory(products) {
 
 export async function syncInventoryFromD1() {
   try {
-    const [apiProducts, apiCats, apiSuppliers] = await Promise.all([
+    const [apiProducts, apiCats, apiSuppliers, apiContacts] = await Promise.all([
       fetchInventoryFromApi(),
       fetchInventoryCategoriesFromApi().catch(() => []),
-      fetchInventorySuppliersFromApi().catch(() => null)
+      fetchInventorySuppliersFromApi().catch(() => null),
+      fetchSupplierContactsFromApi().catch(() => null)
     ]);
     if (Array.isArray(apiSuppliers)) {
       memorySuppliersCache = sortSuppliers(apiSuppliers.map(sanitizeSupplier).filter((s) => s.name));
+    }
+    if (Array.isArray(apiContacts)) {
+      memorySupplierContactsCache = sortContacts(
+        apiContacts.map(sanitizeSupplierContact).filter((c) => c.name && c.supplier_id)
+      );
     }
     if (Array.isArray(apiCats) && apiCats.length > 0) {
       const merged = [...DEFAULT_INVENTORY_CATEGORIES];
