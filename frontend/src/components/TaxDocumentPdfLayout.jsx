@@ -457,7 +457,11 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
 
   return (
     <div className="text-[12px]" style={{ fontFamily: FONT, color: INK }}>
-      <Header title="Delivery Note" docNumber={number} />
+      <Header
+        title="Delivery Note"
+        docNumber={number}
+        balanceDue={Number.isFinite(Number(data.balanceDue)) && data.balanceDue !== null && data.balanceDue !== '' ? `${company.currency} ${fmt(Number(data.balanceDue))}` : ''}
+      />
 
       <div className="mt-8">
         <CompanyBlock company={company} />

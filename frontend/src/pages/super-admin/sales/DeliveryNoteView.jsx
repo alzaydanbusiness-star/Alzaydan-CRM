@@ -84,8 +84,20 @@ export default function DeliveryNoteView({
     const rec = key
       ? (customers || []).find((c) => String(c.name || c.customerName || c.company || '').trim().toLowerCase() === key)
       : null;
+    // Amount for the PDF: the linked tax invoice's balance due, else the note's cost.
+    const num = (v) => {
+      const n = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, ''));
+      return Number.isFinite(n) ? n : null;
+    };
+    const inv = note.invoice ? (invoices || []).find((i) => invoiceNoOf(i) === note.invoice) : null;
+    const invTotal = inv ? num(inv.rawAmount ?? inv.totalAmount ?? inv.amount ?? inv.total) : null;
+    const invBalance = inv
+      ? num(inv.rawBalance ?? inv.balanceDue) ?? (invTotal != null ? invTotal - (num(inv.advancePaid ?? inv.rawPaid ?? inv.paid) || 0) : null)
+      : null;
+    const balanceDue = invBalance ?? num(note.cost);
     setPdfNote({
       ...note,
+      balanceDue,
       customerTrn: note.customerTrn || note.trn || rec?.trn || '',
       customerAddress: note.customerAddress || rec?.address || ''
     });
