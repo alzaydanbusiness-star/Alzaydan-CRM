@@ -32,8 +32,7 @@ import {
   Mail,
   MapPin,
   Hash,
-  Eye,
-  Star
+  Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -47,15 +46,9 @@ import {
   adjustInventoryStock,
   INVENTORY_UNITS,
   syncInventoryFromD1,
-  getStoredSuppliers,
-  getStoredSupplierContacts
+  getStoredSuppliers
 } from '../../../utils/inventoryStorage';
-import {
-  SupplierFormModal,
-  SupplierContactFormModal,
-  EMPTY_SUPPLIER,
-  EMPTY_SUPPLIER_CONTACT
-} from '../suppliers/SupplierModals';
+import { SupplierFormModal, EMPTY_SUPPLIER } from '../suppliers/SupplierModals';
 
 
 export default function InventoryView() {
@@ -65,9 +58,6 @@ export default function InventoryView() {
   const [selectedSupplier, setSelectedSupplier] = useState('ALL');
   // Supplier add/edit modal: null = closed, otherwise the supplier being edited (no id = new)
   const [supplierDraft, setSupplierDraft] = useState(null);
-  const [supplierContacts, setSupplierContacts] = useState(() => getStoredSupplierContacts());
-  // Contact add/edit modal (opened from the product form, locked to the chosen supplier)
-  const [contactDraft, setContactDraft] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
@@ -102,8 +92,7 @@ export default function InventoryView() {
     min_stock: '5',
     product_image: '', // Primary image
     product_image2: '', // Secondary / detail image
-    supplier_id: '',
-    supplier_contact_id: ''
+    supplier_id: ''
   };
   const [formData, setFormData] = useState(initialFormState);
 
@@ -119,7 +108,6 @@ export default function InventoryView() {
           setProducts(apiItems);
           setCategories(getStoredCategories());
           setSuppliers(getStoredSuppliers());
-          setSupplierContacts(getStoredSupplierContacts());
         }
       })
       .catch(() => {});
@@ -131,7 +119,6 @@ export default function InventoryView() {
       setProducts(getStoredInventory());
       setCategories(getStoredCategories());
       setSuppliers(getStoredSuppliers());
-      setSupplierContacts(getStoredSupplierContacts());
     };
     window.addEventListener('alzaydan_inventory_updated', handleUpdate);
     window.addEventListener('storage', handleUpdate);
@@ -171,8 +158,7 @@ export default function InventoryView() {
       min_stock: String(product.min_stock || 5),
       product_image: product.product_image || '',
       product_image2: product.product_image2 || '',
-      supplier_id: product.supplier_id || '',
-      supplier_contact_id: product.supplier_contact_id || ''
+      supplier_id: product.supplier_id || ''
     });
     setIsAddingCategory(false);
     setNewCategoryName('');
@@ -209,37 +195,15 @@ export default function InventoryView() {
 
   const selectedFormSupplier = formData.supplier_id ? supplierById[formData.supplier_id] : null;
 
-  const contactById = useMemo(() => {
-    const map = {};
-    supplierContacts.forEach((c) => {
-      map[c.id] = c;
-    });
-    return map;
-  }, [supplierContacts]);
-
-  const formSupplierContacts = useMemo(
-    () => supplierContacts.filter((c) => c.supplier_id === formData.supplier_id),
-    [supplierContacts, formData.supplier_id]
-  );
-  const selectedFormContact =
-    formData.supplier_contact_id && contactById[formData.supplier_contact_id]?.supplier_id === formData.supplier_id
-      ? contactById[formData.supplier_contact_id]
-      : null;
-
-  // Contact shown for a product: its chosen contact person, else the supplier's main contact
-  const productContactLine = (p) => {
+  // Second line under the supplier name: location and mobile
+  const productSupplierLine = (p) => {
     const sup = supplierById[p.supplier_id];
     if (!sup) return '';
-    const contact = contactById[p.supplier_contact_id];
-    const name = contact?.name || sup.contact_person;
-    const phone = contact?.phone || sup.phone;
-    return [name, phone].filter(Boolean).join(' · ');
+    return [sup.address, sup.phone].filter(Boolean).join(' · ');
   };
 
-  // Picking a supplier pre-selects its primary contact (if it has one)
   const handleSelectSupplier = (supplierId) => {
-    const primary = supplierContacts.find((c) => c.supplier_id === supplierId && c.is_primary);
-    setFormData((prev) => ({ ...prev, supplier_id: supplierId, supplier_contact_id: primary?.id || '' }));
+    setFormData((prev) => ({ ...prev, supplier_id: supplierId }));
   };
 
   // Handle image upload with Base64 encoding
@@ -314,7 +278,7 @@ export default function InventoryView() {
       product_image: formData.product_image || '',
       product_image2: formData.product_image2 || '',
       supplier_id: formData.supplier_id || '',
-      supplier_contact_id: formData.supplier_id ? formData.supplier_contact_id || '' : ''
+      supplier_contact_id: ''
     };
 
     if (editingProduct) {
@@ -375,8 +339,8 @@ export default function InventoryView() {
       'Product Name',
       'Category',
       'Supplier',
-      'Supplier Contact',
-      'Supplier Phone',
+      'Supplier Location',
+      'Supplier Mobile',
       'Description',
       'Purchase Price (AED)',
       'Shipping Cost (AED)',
@@ -395,8 +359,8 @@ export default function InventoryView() {
         `"${p.product_name.replace(/"/g, '""')}"`,
         `"${categoryName}"`,
         `"${(supplierById[p.supplier_id]?.name || '').replace(/"/g, '""')}"`,
-        `"${(contactById[p.supplier_contact_id]?.name || supplierById[p.supplier_id]?.contact_person || '').replace(/"/g, '""')}"`,
-        `"${(contactById[p.supplier_contact_id]?.phone || supplierById[p.supplier_id]?.phone || '').replace(/"/g, '""')}"`,
+        `"${(supplierById[p.supplier_id]?.address || '').replace(/"/g, '""')}"`,
+        `"${(supplierById[p.supplier_id]?.phone || '').replace(/"/g, '""')}"`,
         `"${(p.description || '').replace(/"/g, '""')}"`,
         (p.purchase_price || 0).toFixed(2),
         (p.shipping_cost || 0).toFixed(2),
@@ -433,7 +397,7 @@ export default function InventoryView() {
           const sup = supplierById[p.supplier_id];
           const matchSupplier =
             !!sup &&
-            `${sup.name} ${sup.contact_person} ${contactById[p.supplier_contact_id]?.name || ''}`
+            `${sup.name} ${sup.contact_person} ${sup.address} ${sup.phone}`
               .toLowerCase()
               .includes(q);
           if (!matchName && !matchCode && !matchDesc && !matchCat && !matchSupplier) return false;
@@ -467,7 +431,7 @@ export default function InventoryView() {
         if (sortBy === 'qty-asc') return a.quantity - b.quantity;
         return a.id - b.id;
       });
-  }, [products, searchQuery, selectedCategory, selectedStatus, selectedSupplier, sortBy, supplierById, contactById]);
+  }, [products, searchQuery, selectedCategory, selectedStatus, selectedSupplier, sortBy, supplierById]);
 
   const supplierModal = (
     <>
@@ -477,16 +441,6 @@ export default function InventoryView() {
         onSaved={(saved, isNew) => {
           setSuppliers(getStoredSuppliers());
           if (viewMode === 'form' && isNew) handleSelectSupplier(saved.id);
-        }}
-      />
-      <SupplierContactFormModal
-        draft={contactDraft}
-        setDraft={setContactDraft}
-        suppliers={suppliers}
-        lockSupplier
-        onSaved={(saved) => {
-          setSupplierContacts(getStoredSupplierContacts());
-          setFormData((prev) => ({ ...prev, supplier_contact_id: saved.id }));
         }}
       />
     </>
@@ -605,8 +559,6 @@ export default function InventoryView() {
   if (viewMode === 'detail' && viewingProduct) {
     const p = viewingProduct;
     const sup = supplierById[p.supplier_id];
-    const contact = contactById[p.supplier_contact_id];
-    const otherContacts = sup ? supplierContacts.filter((c) => c.supplier_id === sup.id && c.id !== contact?.id) : [];
     const category = categories.find((c) => c.id === p.category_id)?.name || p.category_id;
     const landedCost = (p.purchase_price || 0) + (p.shipping_cost || 0);
     const margin = (p.selling_price || 0) - landedCost;
@@ -724,7 +676,7 @@ export default function InventoryView() {
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
                   <Building2 className="w-4 h-4 text-blue-600" />
-                  <span>Supplier &amp; Contact</span>
+                  <span>Supplier</span>
                 </div>
                 <button
                   type="button"
@@ -739,49 +691,12 @@ export default function InventoryView() {
                 <div className="space-y-4">
                   <div className="font-extrabold text-slate-900 text-base">{sup.name}</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Row icon={User} label="Main Contact" value={sup.contact_person} />
-                    <Row icon={Phone} label="Phone" value={sup.phone} />
+                    <Row icon={MapPin} label="Location" value={sup.address} />
+                    <Row icon={Phone} label="Mobile" value={sup.phone} />
+                    <Row icon={User} label="Contact Person" value={sup.contact_person} />
                     <Row icon={Mail} label="Email" value={sup.email} />
                     <Row icon={Hash} label="TRN / VAT" value={sup.trn} mono />
                   </div>
-                  <Row icon={MapPin} label="Address" value={sup.address} />
-                  {contact && (
-                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 space-y-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                        Contact for this product
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div>
-                          <div className="font-bold text-slate-900 text-xs flex items-center gap-1">
-                            {contact.name}
-                            {contact.is_primary && <Star className="w-3 h-3 text-amber-500" />}
-                          </div>
-                          <div className="text-[11px] text-slate-500">{contact.role || 'Contact'}</div>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                          <Phone className="w-3.5 h-3.5 text-slate-400" /> {contact.phone || '—'}
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 break-all">
-                          <Mail className="w-3.5 h-3.5 text-slate-400" /> {contact.email || '—'}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  {otherContacts.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                        Other contacts at {sup.name}
-                      </div>
-                      {otherContacts.map((c) => (
-                        <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[11px] text-slate-600">
-                          <span className="font-bold text-slate-800">{c.name}</span>
-                          {c.role && <span>{c.role}</span>}
-                          {c.phone && <span>{c.phone}</span>}
-                          {c.email && <span className="break-all">{c.email}</span>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
               ) : (
                 <div className="py-6 text-center text-xs text-slate-400">
@@ -1087,7 +1002,7 @@ export default function InventoryView() {
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-2 text-slate-800 font-bold text-sm">
                     <Building2 className="w-4 h-4 text-blue-600" />
-                    <span>Supplier &amp; Contact</span>
+                    <span>Supplier</span>
                   </div>
                   <button
                     type="button"
@@ -1126,70 +1041,6 @@ export default function InventoryView() {
                     </select>
                   </div>
 
-                  {selectedFormSupplier && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <label className="font-bold text-slate-700">Contact Person</label>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setContactDraft({ ...EMPTY_SUPPLIER_CONTACT, supplier_id: formData.supplier_id })
-                          }
-                          className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition flex items-center gap-1 cursor-pointer"
-                        >
-                          <Plus className="w-3 h-3 stroke-[2.5]" />
-                          <span>New Contact</span>
-                        </button>
-                      </div>
-                      <select
-                        value={selectedFormContact ? selectedFormContact.id : ''}
-                        onChange={(e) => {
-                          if (e.target.value === '__NEW__') {
-                            setContactDraft({ ...EMPTY_SUPPLIER_CONTACT, supplier_id: formData.supplier_id });
-                          } else {
-                            setFormData({ ...formData, supplier_contact_id: e.target.value });
-                          }
-                        }}
-                        className="w-full h-10 px-3 bg-slate-50/50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:outline-hidden focus:border-blue-600 focus:ring-2 focus:ring-blue-100 transition-all cursor-pointer"
-                      >
-                        <option value="">
-                          {formSupplierContacts.length === 0
-                            ? '— No contacts yet for this supplier —'
-                            : '— No specific contact —'}
-                        </option>
-                        {formSupplierContacts.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                            {c.role ? ` · ${c.role}` : ''}
-                            {c.is_primary ? ' (Primary)' : ''}
-                          </option>
-                        ))}
-                        <option value="__NEW__" className="text-blue-600 font-bold">
-                          + Add New Contact...
-                        </option>
-                      </select>
-                      {selectedFormContact && (
-                        <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <div className="flex items-start gap-2">
-                            <User className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                            <div className="min-w-0">
-                              <div className="font-bold text-slate-900 break-words">{selectedFormContact.name}</div>
-                              <div className="text-[11px] text-slate-500">{selectedFormContact.role || 'Contact'}</div>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <Phone className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                            <div className="font-semibold text-slate-800 break-words">{selectedFormContact.phone || '—'}</div>
-                          </div>
-                          <div className="flex items-start gap-2">
-                            <Mail className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                            <div className="font-semibold text-slate-800 break-all">{selectedFormContact.email || '—'}</div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   {selectedFormSupplier ? (
                     <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-3">
                       <div className="flex items-center justify-between gap-2">
@@ -1207,7 +1058,7 @@ export default function InventoryView() {
                           <div className="flex items-start gap-2">
                             <User className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                             <div className="min-w-0">
-                              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Main Contact</div>
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Contact Person</div>
                               <div className="font-semibold text-slate-800 break-words">
                                 {selectedFormSupplier.contact_person || '—'}
                               </div>
@@ -1216,7 +1067,7 @@ export default function InventoryView() {
                           <div className="flex items-start gap-2">
                             <Phone className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                             <div className="min-w-0">
-                              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Phone</div>
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Mobile</div>
                               <div className="font-semibold text-slate-800 break-words">
                                 {selectedFormSupplier.phone || '—'}
                               </div>
@@ -1244,7 +1095,7 @@ export default function InventoryView() {
                       <div className="flex items-start gap-2">
                             <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                             <div className="min-w-0">
-                              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Address</div>
+                              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Location</div>
                               <div className="font-semibold text-slate-800 break-words">
                                 {selectedFormSupplier.address || '—'}
                               </div>
@@ -1258,7 +1109,7 @@ export default function InventoryView() {
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-400">
-                      Pick the supplier this product is bought from. Their contact details will show here.
+                      Pick the supplier this product is bought from. Their details will show here.
                     </p>
                   )}
                 </div>
@@ -1783,9 +1634,9 @@ export default function InventoryView() {
                             <div className="font-semibold text-slate-800 truncate max-w-[180px]">
                               {supplierById[p.supplier_id].name}
                             </div>
-                            {productContactLine(p) && (
+                            {productSupplierLine(p) && (
                               <div className="text-[11px] text-slate-500 truncate max-w-[180px] mt-0.5">
-                                {productContactLine(p)}
+                                {productSupplierLine(p)}
                               </div>
                             )}
                           </div>
