@@ -173,6 +173,17 @@ const SCHEMA_STATEMENTS = [
     description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )`,
+  `CREATE TABLE IF NOT EXISTS inventory_suppliers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    contact_person TEXT,
+    phone TEXT,
+    email TEXT,
+    address TEXT,
+    trn TEXT,
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )`,
   `CREATE TABLE IF NOT EXISTS inventory_categories (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -255,7 +266,8 @@ const ALTER_STATEMENTS = [
   'ALTER TABLE receipts ADD COLUMN data_json TEXT',
   'ALTER TABLE customers ADD COLUMN data_json TEXT',
   'ALTER TABLE tasks ADD COLUMN data_json TEXT',
-  'ALTER TABLE inventory_products ADD COLUMN shipping_cost REAL DEFAULT 0'
+  'ALTER TABLE inventory_products ADD COLUMN shipping_cost REAL DEFAULT 0',
+  'ALTER TABLE inventory_products ADD COLUMN supplier_id TEXT'
 ];
 
 let schemaReadyPromise = null;
@@ -860,6 +872,7 @@ app.get('/api/inventory', async (c) => {
         product_image2: p.spec_image || '',
         image2: p.spec_image || '',
         description: p.description || '',
+        supplier_id: p.supplier_id || '',
         status,
         created_at: p.created_at
       };
@@ -880,8 +893,8 @@ app.post('/api/inventory', async (c) => {
 
     await c.env.DB.prepare(
       `INSERT OR REPLACE INTO inventory_products
-       (id, product_name, product_code, category, selling_price, purchase_price, shipping_cost, stock_quantity, unit, low_stock_alert, primary_image, spec_image, description)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       (id, product_name, product_code, category, selling_price, purchase_price, shipping_cost, stock_quantity, unit, low_stock_alert, primary_image, spec_image, description, supplier_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id,
       name,
@@ -895,7 +908,8 @@ app.post('/api/inventory', async (c) => {
       Number(b.min_stock ?? b.lowStockAlert ?? b.low_stock_alert ?? 5),
       b.product_image || b.image1 || b.primary_image || '',
       b.product_image2 || b.image2 || b.spec_image || '',
-      b.description || ''
+      b.description || '',
+      b.supplier_id || ''
     ).run();
     return c.json({ success: true, id });
   } catch (err) {
@@ -933,6 +947,55 @@ app.post('/api/inventory-categories', async (c) => {
       'INSERT OR REPLACE INTO inventory_categories (id, name, code) VALUES (?, ?, ?)'
     ).bind(id, b.name || id, b.code || id.slice(0, 3).toUpperCase()).run();
     return c.json({ success: true, id });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.get('/api/inventory-suppliers', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const { results } = await c.env.DB.prepare('SELECT * FROM inventory_suppliers ORDER BY name ASC').all();
+    return c.json(results || []);
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.post('/api/inventory-suppliers', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const b = await c.req.json();
+    const name = String(b.name || '').trim();
+    if (!name) return c.json({ error: 'Supplier name is required' }, 400);
+    const id = String(b.id || `sup-${Date.now()}`);
+    await c.env.DB.prepare(
+      `INSERT OR REPLACE INTO inventory_suppliers
+       (id, name, contact_person, phone, email, address, trn, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      id,
+      name,
+      b.contact_person || '',
+      b.phone || '',
+      b.email || '',
+      b.address || '',
+      b.trn || '',
+      b.notes || ''
+    ).run();
+    return c.json({ success: true, id });
+  } catch (err) {
+    return c.json({ error: err.message }, 500);
+  }
+});
+
+app.delete('/api/inventory-suppliers/:id', async (c) => {
+  try {
+    await ensureSchema(c.env.DB);
+    const id = decodeURIComponent(c.req.param('id'));
+    await c.env.DB.prepare('DELETE FROM inventory_suppliers WHERE id = ?').bind(id).run();
+    await c.env.DB.prepare("UPDATE inventory_products SET supplier_id = '' WHERE supplier_id = ?").bind(id).run();
+    return c.json({ success: true });
   } catch (err) {
     return c.json({ error: err.message }, 500);
   }
