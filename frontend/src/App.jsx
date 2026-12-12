@@ -45,8 +45,8 @@ export default function App() {
           <Route path="/employees" element={<ProtectedRoute><SuperAdminDashboard initialNav="Employees" /></ProtectedRoute>} />
           <Route path="/users" element={<ProtectedRoute><SuperAdminDashboard initialNav="Employees" /></ProtectedRoute>} />
           <Route path="/inventory" element={<ProtectedRoute><SuperAdminDashboard initialNav="Inventory" /></ProtectedRoute>} />
-          <Route path="/suppliers" element={<ProtectedRoute><SuperAdminDashboard initialNav="Suppliers" initialSupplierSubTab="Supplier" /></ProtectedRoute>} />
-          <Route path="/suppliers/contacts" element={<ProtectedRoute><SuperAdminDashboard initialNav="Suppliers" initialSupplierSubTab="Contact" /></ProtectedRoute>} />
+          <Route path="/suppliers" element={<ProtectedRoute><SuperAdminDashboard initialNav="Suppliers" /></ProtectedRoute>} />
+          <Route path="/suppliers/contacts" element={<Navigate to="/suppliers" replace />} />
           <Route path="/purchase" element={<Navigate to="/inventory" replace />} />
           <Route path="/reports" element={<ProtectedRoute><SuperAdminDashboard initialNav="Reports" /></ProtectedRoute>} />
           <Route path="/settings" element={<ProtectedRoute><SuperAdminDashboard initialNav="Settings" /></ProtectedRoute>} />
