@@ -6,7 +6,8 @@ import {
   Plus,
   Settings,
   ChevronDown,
-  Eye,
+  BookOpen,
+  Edit3,
   Printer,
   Trash2,
   X,
@@ -61,6 +62,19 @@ export default function DeliveryNoteView({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedNoteDetail, setSelectedNoteDetail] = useState(null);
   const [pdfNote, setPdfNote] = useState(null);
+  const [activeActionId, setActiveActionId] = useState(null);
+  const [editingNoteId, setEditingNoteId] = useState(null);
+  const [noteToDelete, setNoteToDelete] = useState(null);
+
+  // Close the Action menu on any click outside it.
+  useEffect(() => {
+    if (!activeActionId) return;
+    const onDown = (e) => {
+      if (!e.target.closest('[data-dropdown-container]')) setActiveActionId(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [activeActionId]);
 
   // Open the PDF with the customer's TRN and address from the customer record
   // when the note itself does not carry them. Nothing is invented.
@@ -193,11 +207,11 @@ export default function DeliveryNoteView({
     [invoices]
   );
 
-  // Full Add Delivery Note Form State (Matching Reference Image 1 Exactly)
-  const [addNoteForm, setAddNoteForm] = useState({
+  // Empty form for a new delivery note.
+  const makeEmptyForm = (notes) => ({
     owner: defaultOwner,
     type: 'Customer Delivery Note',
-    deliveryNumber: nextDeliveryNumber(deliveryNotesProp),
+    deliveryNumber: nextDeliveryNumber(notes),
     date: todayDdMmYyyy(),
     order: '',
     orderName: '',
@@ -220,11 +234,13 @@ export default function DeliveryNoteView({
     customerAddress: '',
     items: []
   });
+  const [addNoteForm, setAddNoteForm] = useState(() => makeEmptyForm(deliveryNotesProp));
 
   // "Create Delivery Note" on a tax invoice opens the form filled from that invoice.
   useEffect(() => {
     if (!prefillInvoice) return;
-    setAddNoteForm((prev) => invoiceToForm(prefillInvoice, { ...prev, items: [] }));
+    setEditingNoteId(null);
+    setAddNoteForm(invoiceToForm(prefillInvoice, makeEmptyForm(deliveryNotes)));
     setIsAddModalOpen(true);
     if (onPrefillUsed) onPrefillUsed();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -298,8 +314,10 @@ export default function DeliveryNoteView({
       return;
     }
 
+    const existing = editingNoteId ? deliveryNotes.find((n) => n.id === editingNoteId) : null;
     const newNote = {
-      id: Date.now(),
+      ...(existing || {}),
+      id: existing ? existing.id : Date.now(),
       owner: addNoteForm.owner || defaultOwner,
       number: addNoteForm.deliveryNumber.trim() || nextDeliveryNumber(deliveryNotes),
       date: addNoteForm.date || todayDdMmYyyy(),
@@ -310,6 +328,9 @@ export default function DeliveryNoteView({
       invoice: addNoteForm.invoice || '',
       type: addNoteForm.type,
       location: [addNoteForm.location, addNoteForm.stateRegion].filter(Boolean).join(', '),
+      locationLine: addNoteForm.location,
+      stateRegion: addNoteForm.stateRegion,
+      orderName: addNoteForm.orderName,
       receivedBy: addNoteForm.receivedBy,
       contactNumber: addNoteForm.contactNumber,
       reference: addNoteForm.reference,
@@ -319,43 +340,87 @@ export default function DeliveryNoteView({
       store: addNoteForm.store,
       approvedBy: addNoteForm.approvedBy,
       approvedContactNumber: addNoteForm.approvedContactNumber,
-      cost: source ? String(source.amount ?? source.rawAmount ?? source.total ?? '') : '',
+      cost: source ? String(source.amount ?? source.rawAmount ?? source.total ?? '') : existing?.cost || '',
       costUpdate: addNoteForm.updateMaterialCost ? 'Updated' : 'Pending',
-      status: 'Delivered',
+      status: existing?.status || 'Delivered',
       items
     };
 
-    setDeliveryNotes([newNote, ...deliveryNotes]);
-    toast.success(`Delivery Note "${newNote.number}" created successfully!`);
+    const updatedList = existing
+      ? deliveryNotes.map((n) => (n.id === existing.id ? newNote : n))
+      : [newNote, ...deliveryNotes];
+    setDeliveryNotes(updatedList);
+    toast.success(existing ? `Delivery Note "${newNote.number}" updated` : `Delivery Note "${newNote.number}" created successfully!`);
     setIsAddModalOpen(false);
-
-    // Bump sequence for next time
-    setAddNoteForm((prev) => ({
-      ...prev,
-      deliveryNumber: nextDeliveryNumber([newNote, ...deliveryNotes]),
-      orderName: '',
-      orderNumber: '',
-      receivedBy: '',
-      location: '',
-      contactNumber: '',
-      reference: '',
-      remarks: '',
-      lpo: '',
-      lpoDate: '',
-      order: '',
-      invoice: '',
-      customer: '',
-      customerTrn: '',
-      customerAddress: '',
-      items: []
-    }));
+    setEditingNoteId(null);
+    setAddNoteForm(makeEmptyForm(updatedList));
   };
 
-  const closeForm = () => setIsAddModalOpen(false);
+  const closeForm = () => {
+    setIsAddModalOpen(false);
+    if (editingNoteId) {
+      setEditingNoteId(null);
+      setAddNoteForm(makeEmptyForm(deliveryNotes));
+    }
+  };
 
-  const handleDeleteNote = (id) => {
-    setDeliveryNotes(deliveryNotes.filter((n) => n.id !== id));
-    toast.success('Delivery Note deleted');
+  const openNewForm = () => {
+    setEditingNoteId(null);
+    setAddNoteForm(makeEmptyForm(deliveryNotes));
+    setIsAddModalOpen(true);
+  };
+
+  /** Opens the full-page form filled with a saved delivery note. */
+  const openEditForm = (note) => {
+    const base = makeEmptyForm(deliveryNotes);
+    const region = note.stateRegion || EMIRATES.find((e) => String(note.location || '').endsWith(`, ${e}`)) || base.stateRegion;
+    const locationLine = note.locationLine ?? (
+      note.stateRegion || String(note.location || '').endsWith(`, ${region}`)
+        ? String(note.location || '').replace(new RegExp(`,\\s*${region}$`), '')
+        : note.location || ''
+    );
+    setAddNoteForm({
+      ...base,
+      owner: note.owner || base.owner,
+      type: note.type || base.type,
+      deliveryNumber: note.number || '',
+      date: note.date || base.date,
+      order: orderOptions.some((o) => o.no === note.order) ? note.order : '',
+      orderNumber: note.order || '',
+      orderName: note.orderName || '',
+      store: note.store || base.store,
+      invoice: note.invoice || '',
+      lpo: note.lpo || '',
+      lpoDate: note.lpoDate || '',
+      approvedBy: note.approvedBy || base.approvedBy,
+      approvedContactNumber: note.approvedContactNumber || base.approvedContactNumber,
+      receivedBy: note.receivedBy || '',
+      location: locationLine,
+      stateRegion: region,
+      contactNumber: note.contactNumber || '',
+      reference: note.reference || '',
+      remarks: note.remarks || '',
+      updateMaterialCost: note.costUpdate ? note.costUpdate === 'Updated' : base.updateMaterialCost,
+      customer: note.customer || '',
+      customerTrn: note.customerTrn || '',
+      customerAddress: note.customerAddress || '',
+      items: (note.items || []).map((it) => ({
+        name: it.name || '',
+        code: it.code || '',
+        description: it.description || '',
+        qty: it.qty ?? 1,
+        unit: it.unit || 'Nos'
+      }))
+    });
+    setEditingNoteId(note.id);
+    setIsAddModalOpen(true);
+  };
+
+  const confirmDeleteNote = () => {
+    if (!noteToDelete) return;
+    setDeliveryNotes(deliveryNotes.filter((n) => n.id !== noteToDelete.id));
+    toast.success(`Delivery Note ${noteToDelete.number || ''} deleted`);
+    setNoteToDelete(null);
   };
 
   return (
@@ -482,7 +547,7 @@ export default function DeliveryNoteView({
 
           <button
             type="button"
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={openNewForm}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#10B981] hover:bg-[#059669] text-white font-bold text-xs uppercase tracking-wider rounded-lg shadow-xs hover:shadow-sm transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -541,7 +606,7 @@ export default function DeliveryNoteView({
                 <th className="py-3 px-4">Store</th>
                 <th className="py-3 px-4 text-right">Cost</th>
                 <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-sans">
@@ -586,31 +651,40 @@ export default function DeliveryNoteView({
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="relative inline-block text-left" data-dropdown-container>
                         <button
                           type="button"
-                          onClick={() => setSelectedNoteDetail(note)}
-                          className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
-                          title="View Details"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveActionId(activeActionId === note.id ? null : note.id);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#00607A] hover:bg-[#004d61] text-white text-xs font-semibold rounded-lg shadow-2xs transition cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5" />
+                          <Settings className="w-3.5 h-3.5" />
+                          <span>Action</span>
+                          <ChevronDown className="w-3 h-3 ml-0.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openNotePdf(note)}
-                          className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition-colors cursor-pointer"
-                          title="Print Note"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteNote(note.id)}
-                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors cursor-pointer"
-                          title="Delete Note"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {activeActionId === note.id && (
+                          <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200/90 py-2 px-1 z-50 text-left">
+                            <button type="button" onClick={() => { setActiveActionId(null); setSelectedNoteDetail(note); }} className="w-full px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-3 font-medium transition cursor-pointer">
+                              <BookOpen className="w-4 h-4 text-slate-600 stroke-[1.8]" />
+                              <span>View</span>
+                            </button>
+                            <button type="button" onClick={() => { setActiveActionId(null); openEditForm(note); }} className="w-full px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-3 font-medium transition cursor-pointer">
+                              <Edit3 className="w-4 h-4 text-slate-600 stroke-[1.8]" />
+                              <span>Edit</span>
+                            </button>
+                            <button type="button" onClick={() => { setActiveActionId(null); openNotePdf(note); }} className="w-full px-3 py-2 text-[13px] text-[#011635] hover:bg-slate-50 rounded-lg flex items-center gap-3 font-semibold transition cursor-pointer">
+                              <Printer className="w-4 h-4 text-[#16477A] stroke-[1.8]" />
+                              <span>Print / PDF</span>
+                            </button>
+                            <div className="my-1 border-t border-slate-100" />
+                            <button type="button" onClick={() => { setActiveActionId(null); setNoteToDelete(note); }} className="w-full px-3 py-2 text-[13px] text-rose-600 hover:bg-rose-50/70 rounded-lg flex items-center gap-3 font-medium transition cursor-pointer">
+                              <Trash2 className="w-4 h-4 text-rose-600 stroke-[1.8]" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -683,8 +757,8 @@ export default function DeliveryNoteView({
                   <span>Back</span>
                 </button>
                 <div>
-                  <h3 className="font-bold text-base text-slate-900">Add Delivery Note</h3>
-                  {addNoteForm.invoice && (
+                  <h3 className="font-bold text-base text-slate-900">{editingNoteId ? `Edit Delivery Note ${addNoteForm.deliveryNumber}` : 'Add Delivery Note'}</h3>
+                  {!editingNoteId && addNoteForm.invoice && (
                     <p className="text-[11px] text-slate-500">Filled from Tax Invoice {addNoteForm.invoice}. Check the details, then submit.</p>
                   )}
                 </div>
@@ -1171,7 +1245,7 @@ export default function DeliveryNoteView({
                     type="submit"
                     className="px-4 py-1 rounded-md bg-[#139a9c] hover:bg-[#0e7490] text-white font-semibold transition text-xs cursor-pointer shadow-xs"
                   >
-                    Submit
+                    {editingNoteId ? 'Update' : 'Submit'}
                   </button>
                 </div>
               </div>
@@ -1254,6 +1328,18 @@ export default function DeliveryNoteView({
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  const n = selectedNoteDetail;
+                  setSelectedNoteDetail(null);
+                  openEditForm(n);
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold transition cursor-pointer text-xs flex items-center gap-1.5"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                Edit
+              </button>
+              <button
+                type="button"
                 onClick={() => openNotePdf(selectedNoteDetail)}
                 className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold transition cursor-pointer text-xs flex items-center gap-1.5"
               >
@@ -1269,6 +1355,39 @@ export default function DeliveryNoteView({
                 className="px-5 py-2 rounded-xl bg-[#011635] hover:bg-[#07244a] text-white font-bold transition shadow-xs cursor-pointer text-xs"
               >
                 Confirm Dispatch
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= CONFIRM DELETE ================= */}
+      {noteToDelete && (
+        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">Delete delivery note?</h3>
+                <p className="text-[12px] text-slate-500">{noteToDelete.number} for {noteToDelete.customer || 'this customer'} will be removed. This can't be undone.</p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setNoteToDelete(null)}
+                className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold transition cursor-pointer text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteNote}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold transition cursor-pointer text-xs"
+              >
+                Delete
               </button>
             </div>
           </div>
