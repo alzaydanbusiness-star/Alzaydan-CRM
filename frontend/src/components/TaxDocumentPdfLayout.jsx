@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { AlZaydanLogo } from './AlZaydanLogo';
+import { getProductImages } from '../utils/productImages';
 
 /**
  * A4 layout for the Tax Invoice and Delivery Note PDFs.
@@ -231,9 +232,17 @@ export function TaxInvoiceLayout({ ctx }) {
               <td className="py-3 px-2 text-center">{idx + 1}</td>
               <td className="py-3 px-2">
                 <div className="flex gap-2 items-start">
-                  {(p.image || (idx === 0 && images[0])) && (
-                    <img src={p.image || images[0]} alt="" className="w-9 h-9 object-contain border border-[#ddd] shrink-0" />
-                  )}
+                  {(() => {
+                    const own = getProductImages(p);
+                    const itemImages = own.length > 0 ? own : idx === 0 && images[0] ? [images[0]] : [];
+                    return itemImages.length > 0 ? (
+                      <div className="flex gap-1 shrink-0">
+                        {itemImages.map((src, i) => (
+                          <img key={i} src={src} alt="" className="w-12 h-12 object-contain border border-[#ddd]" />
+                        ))}
+                      </div>
+                    ) : null;
+                  })()}
                   <div>
                     <div>{p.itemName || 'Item'}</div>
                     {p.description && <div className="text-[10.5px] text-[#555] mt-0.5">{p.description}</div>}
