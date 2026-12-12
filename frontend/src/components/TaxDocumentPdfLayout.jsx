@@ -156,6 +156,31 @@ function Header({ title, docNumber, balanceDue }) {
   );
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** Parses dd-mm-yyyy, yyyy-mm-dd or "12 Dec 2026" into a UTC timestamp, or null. */
+function parseDocDate(value) {
+  const s = String(value || '').trim();
+  let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1]);
+  m = s.match(/^(\d{1,2})\s+([A-Za-z]{3})[A-Za-z]*\s+(\d{4})/);
+  if (m && MONTHS.includes(m[2].toLowerCase())) return Date.UTC(+m[3], MONTHS.indexOf(m[2].toLowerCase()), +m[1]);
+  return null;
+}
+
+/** Saved payment terms if there are any, otherwise "Net N" from the gap between invoice and due date. */
+function paymentTermsLabel(saved, docDate, dueDate) {
+  const text = String(saved || '').trim();
+  if (text && text !== '—') return text;
+  const from = parseDocDate(docDate);
+  const to = parseDocDate(dueDate);
+  if (from == null || to == null || to < from) return '';
+  const days = Math.round((to - from) / 86400000);
+  return days === 0 ? 'Due on Receipt' : `Net ${days}`;
+}
+
 export function TaxInvoiceLayout({ ctx }) {
   const {
     company, data, docNumber, docDate, dueDate, preparedBy, customerName, customerLocation, customerCity,
@@ -176,17 +201,25 @@ export function TaxInvoiceLayout({ ctx }) {
     return { p, q, pr, lineTotal, taxable, tax, amount: taxable + tax };
   });
 
+  const terms = paymentTermsLabel(data.paymentTerms || data.terms, docDate, dueDate);
+
+  // Reference layout: only Invoice Date, Terms, Due Date and VAT No. on the right.
   const meta = [
     ['Invoice Date', docDate],
+    terms && ['Terms', terms],
     dueDate && ['Due Date', dueDate],
-    customerTrn && ['VAT No.', customerTrn],
+    customerTrn && ['VAT No.', customerTrn]
+  ].filter(Boolean);
+
+  // Everything else stays on the invoice, but as one small grey line.
+  const extraMeta = [
     paymentLocation && ['Place of Supply', paymentLocation],
     invoiceType && ['Invoice Type', invoiceType],
     refNumber && refNumber !== '—' && ['Ref / Order', refNumber],
     lpoNumber && ['LPO No.', lpoNumber],
     lpoDate && ['LPO Date', lpoDate],
-    ['Status', paymentStatus, paymentStatus === 'Paid' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'],
-    ['Prepared By', preparedBy]
+    paymentStatus && ['Status', paymentStatus],
+    preparedBy && ['Prepared By', preparedBy]
   ].filter(Boolean);
 
   const images = [data.productImage1 || data.productImages?.[0], data.productImage2 || data.productImages?.[1]].filter(Boolean);
@@ -208,18 +241,33 @@ export function TaxInvoiceLayout({ ctx }) {
             <div>{customerCity}, UAE</div>
           )}
           {customerTrn && <div>TRN {customerTrn}</div>}
-          {contactPerson && <div className="mt-1">Attention : <span className="font-semibold">{contactPerson}</span></div>}
-          {contactMobile && <div>Mobile : {contactMobile}</div>}
-          {customerEmail && <div>Email : {customerEmail}</div>}
-          {customFields.map((f, i) => (
-            <div key={`cf-${i}`}>{f.label} : {f.value}</div>
-          ))}
+          {(contactPerson || contactMobile || customerEmail || customFields.length > 0) && (
+            <div className="mt-1 text-[10.5px] text-[#666] leading-snug">
+              {contactPerson && <div>Attn: {contactPerson}</div>}
+              {contactMobile && <div>Mobile: {contactMobile}</div>}
+              {customerEmail && <div>Email: {customerEmail}</div>}
+              {customFields.map((f, i) => (
+                <div key={`cf-${i}`}>{f.label}: {f.value}</div>
+              ))}
+            </div>
+          )}
         </div>
         <MetaRows rows={meta} />
       </div>
 
+      {extraMeta.length > 0 && (
+        <div className="mt-3 text-[10.5px] text-[#666] leading-relaxed">
+          {extraMeta.map(([k, v], i) => (
+            <span key={k}>
+              {i > 0 && <span className="mx-1.5 text-[#bbb]">|</span>}
+              {k}: <span className="text-[#333]">{v}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Items */}
-      <table className="w-full mt-6 border-collapse text-[12px]">
+      <table className="w-full mt-4 border-collapse text-[12px]">
         <thead>
           <tr className="text-white" style={{ background: INK, WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
             <th className="py-2.5 px-2 w-8 text-center font-normal">#</th>
@@ -283,8 +331,9 @@ export function TaxInvoiceLayout({ ctx }) {
         </tbody>
       </table>
 
-      {/* Totals */}
-      <div className="flex justify-between gap-6 mt-2 alz-avoid-break">
+      {/* Totals: like the reference, just Total and a shaded Balance Due.
+          Discount, adjustment and advance only appear when they are not zero. */}
+      <div className="flex justify-between gap-6 alz-avoid-break">
         <div className="flex-1 pt-3">
           {images.length > 0 && (
             <div className="mb-3">
@@ -296,16 +345,15 @@ export function TaxInvoiceLayout({ ctx }) {
               </div>
             </div>
           )}
-          <div className="text-[11px] text-[#333]">Total In Words</div>
-          <div className="font-bold italic text-[12px]">{amountInWords}</div>
+          {amountInWords && (
+            <div className="text-[10.5px] text-[#666] italic">{amountInWords}</div>
+          )}
         </div>
-        <div className="w-[290px] text-[12px]">
-          <TotalRow label="Total (excl. VAT)" value={fmt(gross)} />
+        <div className="w-[300px] text-[12px] pt-1">
           {disc > 0 && <TotalRow label={discountLabel} value={`(-) ${fmt(disc)}`} />}
-          {vatAmt > 0 && <TotalRow label={`VAT (${vatRate}%)`} value={fmt(vatAmt)} />}
           {adj !== 0 && <TotalRow label="Adjustment" value={fmt(adj)} />}
           <TotalRow label="Total" value={`${cur} ${fmt(totalAmt)}`} bold />
-          <TotalRow label="Advance Paid" value={`(-) ${fmt(rawAdv)}`} />
+          {rawAdv > 0 && <TotalRow label="Payment Made" value={`(-) ${fmt(rawAdv)}`} />}
           <div
             className="flex justify-between py-3 px-3 mt-1 font-bold"
             style={{ background: '#F2F2F2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
