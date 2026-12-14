@@ -444,7 +444,6 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
     ['LPO No.', cleanField(data.lpo || data.lpoNumber)],
     ['LPO Date', cleanField(data.lpoDate)],
     ['Reference', cleanField(data.reference)],
-    ['Store', cleanField(data.store)],
     ['Gate Pass No.', cleanField(data.gatePassNo)],
     ['Vehicle No.', cleanField(data.vehicleNo)],
     ['Driver', cleanField(data.driverName)]
@@ -539,6 +538,110 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
       </div>
 
       <SignatureBlock company={company} preparedBy={preparedBy} receivedBy={receivedBy} isDelivery />
+
+      <ScreenFooter company={company} />
+    </div>
+  );
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "04-12-2026" or "2026-12-04" -> "04 Dec 2026"; anything else is shown as given. */
+function prettyDate(value) {
+  const t = parseDocDate(value);
+  if (t == null) return String(value || '');
+  const d = new Date(t);
+  return `${String(d.getUTCDate()).padStart(2, '0')} ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** Payment receipt in the reference layout: header, amount box, received from, payment-for table. */
+export function PaymentReceiptLayout({ ctx, cleanField }) {
+  const { company, data } = ctx;
+  const cur = company.currency;
+  const num = (v) => {
+    const n = parseFloat(String(v ?? '').replace(/[^0-9.-]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const amount = num(data.rawAmount ?? data.amount);
+  const ref = cleanField(data.refNo);
+  const rows = [
+    ['Payment Date', prettyDate(cleanField(data.date || data.receiptDate))],
+    ['Reference Number', ref && ref !== 'CASH-REC' ? ref : ''],
+    ['Payment Mode', cleanField(data.type || data.paymentMode) || 'Cash']
+  ];
+  const invoiceNo = cleanField(data.invoiceRef);
+  const invoiceAmount = data.invoiceAmount != null && data.invoiceAmount !== '' ? num(data.invoiceAmount) : amount;
+  const customer = cleanField(data.customer || data.customerName) || '—';
+  const notes = cleanField(data.notes);
+  const line = { borderColor: '#d9d9d9' };
+
+  return (
+    <div className="text-[12px]" style={{ fontFamily: FONT, color: INK }}>
+      {/* Header: logo, then company details from Settings */}
+      <div className="flex items-start gap-10 pb-6 border-b" style={line}>
+        <div className="pt-3 shrink-0">
+          <AlZaydanLogo className="w-[150px] h-auto" color={BRAND} />
+        </div>
+        <div className="text-[11.5px] leading-[1.5] text-[#555]">
+          <div className="font-bold text-[15px] uppercase mb-1" style={{ color: INK }}>{company.name}</div>
+          {company.address && <div className="max-w-[340px]">{company.address}</div>}
+          {company.address && !/united arab emirates|\buae\b/i.test(company.address) && <div>United Arab Emirates</div>}
+          {company.trnFormatted && <div>TRN {company.trn}</div>}
+          {company.tradeLicense && <div>Trade License No. {company.tradeLicense}</div>}
+          {company.phone && <div>{company.phone}</div>}
+          {company.email && <div>{company.email}</div>}
+          {company.website && <div>{company.website}</div>}
+        </div>
+      </div>
+
+      <div className="text-center text-[14px] tracking-[0.08em] uppercase mt-6 mb-8">Payment Receipt</div>
+
+      <div className="flex justify-between items-start gap-8">
+        <div className="flex-1 max-w-[380px]">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex items-end py-2.5">
+              <span className="w-[140px] shrink-0 text-[#555]">{k}</span>
+              <span className="flex-1 border-b pb-1 font-semibold min-h-[1.4em]" style={line}>{v}</span>
+            </div>
+          ))}
+        </div>
+        <div
+          className="w-[190px] text-center text-white py-6 px-4"
+          style={{ background: '#78AE4E', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+        >
+          <div className="text-[12px]">Amount Received</div>
+          <div className="text-[20px] mt-1">{cur} {fmt(amount)}</div>
+        </div>
+      </div>
+
+      <div className="mt-10">
+        <div className="text-[11.5px] font-semibold text-[#555]">Received From</div>
+        <div className="font-bold text-[13px] mt-2">{customer}</div>
+      </div>
+
+      {notes && <div className="mt-4 text-[11px] text-[#666] whitespace-pre-line">{notes}</div>}
+
+      <div className="mt-10 pt-6 border-t alz-avoid-break" style={line}>
+        <div className="text-[15px] font-semibold mb-3">Payment for</div>
+        <table className="w-full border-collapse text-[12px]">
+          <thead>
+            <tr style={{ background: '#EFEFEF', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+              <th className="py-2.5 px-3 text-left font-normal">Invoice Number</th>
+              <th className="py-2.5 px-3 text-left font-normal">Invoice Date</th>
+              <th className="py-2.5 px-3 text-right font-normal">Invoice Amount</th>
+              <th className="py-2.5 px-3 text-right font-normal">Payment Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b" style={line}>
+              <td className="py-3 px-3">{invoiceNo || '—'}</td>
+              <td className="py-3 px-3">{prettyDate(cleanField(data.invoiceDate)) || '—'}</td>
+              <td className="py-3 px-3 text-right">{cur} {fmt(invoiceAmount)}</td>
+              <td className="py-3 px-3 text-right">{cur} {fmt(amount)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <ScreenFooter company={company} />
     </div>

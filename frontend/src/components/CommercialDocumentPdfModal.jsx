@@ -3,7 +3,7 @@ import { Printer, Download, X, ZoomIn, ZoomOut, FileText } from 'lucide-react';
 import { AlZaydanCrest } from './AlZaydanLogo';
 import { getCompanyProfile } from '../utils/systemSettings';
 import useCompanyProfile from '../utils/useCompanyProfile';
-import { TaxInvoiceLayout, DeliveryNoteLayout, referenceLayoutPrintCss } from './TaxDocumentPdfLayout';
+import { TaxInvoiceLayout, DeliveryNoteLayout, PaymentReceiptLayout, referenceLayoutPrintCss } from './TaxDocumentPdfLayout';
 
 /**
  * Converts numeric AED amount to proper English words format
@@ -183,7 +183,8 @@ export default function CommercialDocumentPdfModal({
   // The new layout is only for documents opened as a Tax Invoice or Delivery Note,
   // so receipts or orders that carry an invoice number keep their own layout.
   const isTaxInvoiceDoc = docType === 'TAX INVOICE' || docType === 'TAX_INVOICE' || docType === 'INVOICE';
-  const useNewLayout = isTaxInvoiceDoc || isDelivery;
+  const isReceiptDoc = docType === 'PAYMENT RECEIPT' || docType === 'RECEIPT';
+  const useNewLayout = isTaxInvoiceDoc || isDelivery || isReceiptDoc;
 
   const docNumber =
     (isDelivery ? data.deliveryNumber || data.number : '') ||
@@ -400,6 +401,8 @@ export default function CommercialDocumentPdfModal({
           {useNewLayout ? (
             isDelivery ? (
               <DeliveryNoteLayout ctx={layoutCtx} cleanField={cleanField} />
+            ) : isReceiptDoc ? (
+              <PaymentReceiptLayout ctx={layoutCtx} cleanField={cleanField} />
             ) : (
               <TaxInvoiceLayout ctx={layoutCtx} />
             )
