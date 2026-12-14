@@ -16,10 +16,6 @@ import { toast, Toaster } from 'sonner';
 import { AlZaydanCrest } from '../components/AlZaydanLogo';
 import { loginWithApi } from '../api/crmApi';
 import { syncUsersFromD1 } from '../utils/userDirectory';
-import '@fontsource/poppins/400.css';
-import '@fontsource/poppins/500.css';
-import '@fontsource/poppins/600.css';
-import '@fontsource/poppins/700.css';
 import loginBackground from '../assets/alzaydan-login-port-bg.jpg';
 
 const FEATURES = [
@@ -98,13 +94,12 @@ export default function LoginPage() {
 
   return (
     <div
-      className="min-h-screen w-full flex flex-col lg:flex-row text-slate-800 antialiased selection:bg-[#003579] selection:text-white overflow-x-hidden lg:h-screen lg:overflow-hidden"
-      style={{ fontFamily: "'Poppins', ui-sans-serif, system-ui, sans-serif" }}
+      className="min-h-screen w-full flex flex-col lg:flex-row font-sans text-slate-800 antialiased selection:bg-[#003579] selection:text-white overflow-x-hidden lg:h-screen lg:overflow-hidden"
     >
       <Toaster position="top-right" richColors theme="light" />
 
       {/* ================= LEFT HALF: Port photo with brand, headline & features ================= */}
-      <div className="relative w-full lg:w-[57.5%] lg:h-full shrink-0 overflow-hidden text-white select-none bg-[#0a1f44]">
+      <div className="relative w-full min-h-[340px] sm:min-h-[420px] lg:min-h-0 lg:w-[57.5%] lg:h-full shrink-0 overflow-hidden text-white select-none bg-[#0a1f44]">
         <img
           src={loginBackground}
           alt=""
@@ -116,45 +111,38 @@ export default function LoginPage() {
         <div className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#03142f]/45 via-[#03142f]/15 via-45% to-transparent to-80%" />
         <div className="absolute inset-x-0 top-0 h-[60%] pointer-events-none bg-gradient-to-b from-[#03142f]/50 to-transparent" />
 
-        <div className="relative z-10 px-5 pt-7 pb-10 sm:px-10 sm:pt-9 sm:pb-14 lg:pl-[3.6vw] lg:pr-[2.5vw] lg:pt-[5vh] lg:pb-8">
+        <div className="relative z-10 px-5 pt-6 pb-10 sm:px-9 sm:pt-8 sm:pb-14 lg:px-12 lg:pt-10 lg:pb-10">
           {/* Logo */}
-          <div className="flex items-center gap-3">
-            <AlZaydanCrest className="w-10 h-10 lg:w-[clamp(40px,3.2vw,56px)] lg:h-[clamp(40px,3.2vw,56px)] shrink-0 drop-shadow" twoTone={true} />
-            <span className="w-px h-9 lg:h-[clamp(34px,2.6vw,46px)] bg-white/50" />
-            <div className="leading-none">
-              <span className="block text-lg lg:text-[clamp(18px,1.55vw,28px)] font-bold tracking-wide text-white">AL ZAYDAN</span>
-              <span className="block text-[11px] lg:text-[clamp(11px,0.95vw,17px)] font-medium tracking-[0.12em] text-white/95 mt-1">INTERNATIONAL</span>
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <AlZaydanCrest className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 drop-shadow-sm" twoTone={true} />
+            <div className="leading-tight">
+              <span className="text-sm sm:text-base font-black tracking-wider text-white block">AL ZAYDAN</span>
+              <span className="text-[10px] sm:text-xs text-white/90 font-bold tracking-widest uppercase block mt-0.5">INTERNATIONAL</span>
             </div>
           </div>
 
-          {/* Headline */}
-          <h1 className="mt-7 lg:mt-[clamp(24px,5.5vh,56px)] text-[26px] sm:text-[34px] lg:text-[clamp(26px,2.4vw,46px)] font-semibold tracking-[-0.01em] leading-[1.18] drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
-            Enterprise CRM for
-            <br />
-            <span className="text-[#2D8CFF]">Global Trade</span>
-          </h1>
-          <div className="mt-3 lg:mt-[clamp(10px,1.6vh,16px)] h-1 lg:h-[5px] w-14 lg:w-[4.5vw] max-w-[80px] rounded-full bg-[#1E6FFF]" />
+          {/* Headline, subtitle & feature pillars */}
+          <div className="mt-4 sm:mt-6 lg:mt-8 max-w-xl">
+            <h1 className="text-[22px] sm:text-3xl lg:text-[34px] xl:text-[38px] font-black text-white tracking-tight leading-[1.15] drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
+              Enterprise CRM for <br className="hidden sm:inline" />
+              <span className="text-[#4FB3FF]">Global Trade</span>
+            </h1>
+            <div className="mt-2 sm:mt-2.5 h-1 w-16 sm:w-20 rounded-full bg-gradient-to-r from-[#4FB3FF] to-[#2D8CFF]" />
 
-          <p className="mt-3 lg:mt-[clamp(10px,1.8vh,18px)] max-w-[560px] lg:max-w-[31vw] text-[13px] sm:text-sm lg:text-[clamp(13px,1.05vw,18px)] leading-[1.45] text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
-            Manage sales, customers, quotations, and commercial operations in one unified platform.
-          </p>
+            <p className="text-blue-50 text-xs sm:text-sm lg:text-[14px] leading-relaxed max-w-[420px] font-normal mt-3 sm:mt-4 mb-4 sm:mb-6 drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
+              Manage sales, customers, quotations, and commercial operations in one unified platform.
+            </p>
 
-          {/* Feature pillars */}
-          <div className="mt-5 lg:mt-[clamp(14px,3vh,30px)] grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-white/40 max-w-[620px] lg:max-w-[36vw] drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
-            {FEATURES.map(({ icon: Icon, title, lines }) => (
-              <div key={title} className="flex flex-col items-center text-center px-2 lg:px-[1vw]">
-                <Icon className="w-7 h-7 lg:w-[clamp(26px,2.2vw,40px)] lg:h-[clamp(26px,2.2vw,40px)] text-white mb-1.5" strokeWidth={1.6} />
-                <span className="text-[13px] sm:text-sm lg:text-[clamp(13px,1.1vw,19px)] font-semibold text-white leading-tight">{title}</span>
-                <span className="mt-0.5 text-[11px] sm:text-xs lg:text-[clamp(11px,0.8vw,14px)] text-white/95 leading-snug">
-                  {lines.map((line, i) => (
-                    <React.Fragment key={line}>
-                      {i > 0 && <br />}
-                      {line}
-                    </React.Fragment>
-                  ))}
-                </span>
-              </div>
-            ))}
+            {/* Feature pillars */}
+            <div className="grid grid-cols-4 divide-x divide-white/25 max-w-[380px] sm:max-w-[400px] drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
+              {FEATURES.map(({ icon: Icon, title, lines }) => (
+                <div key={title} className="flex flex-col items-center text-center px-1.5 sm:px-2">
+                  <Icon className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
+                  <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">{title}</span>
+                  <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/85 leading-tight">{lines.join(' ')}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -175,13 +163,13 @@ export default function LoginPage() {
             <div className="flex items-center justify-center gap-2.5 mb-4">
               <AlZaydanCrest className="w-10 h-10 lg:w-[clamp(36px,2.6vw,48px)] lg:h-[clamp(36px,2.6vw,48px)] shrink-0" twoTone={true} />
               <div className="text-left leading-none">
-                <span className="block text-base lg:text-[clamp(15px,1.3vw,23px)] font-bold tracking-wide text-[#0B1F4D]">AL ZAYDAN</span>
-                <span className="block text-[10px] lg:text-[clamp(10px,0.85vw,15px)] font-semibold tracking-[0.1em] text-[#0B1F4D] mt-1">INTERNATIONAL</span>
+                <span className="block text-base lg:text-[clamp(15px,1.3vw,23px)] font-black tracking-wider text-[#002B66]">AL ZAYDAN</span>
+                <span className="block text-[10px] lg:text-[clamp(10px,0.85vw,15px)] font-bold tracking-widest text-[#002B66]/80 mt-1">INTERNATIONAL</span>
               </div>
             </div>
 
             <div className="text-center mb-5 lg:mb-[clamp(16px,2.6vh,26px)]">
-              <h2 className="text-[24px] lg:text-[clamp(22px,1.95vw,34px)] font-bold text-[#0B1F4D] tracking-tight leading-tight">
+              <h2 className="text-[24px] lg:text-[clamp(22px,1.95vw,34px)] font-black text-[#002B66] tracking-tight leading-tight">
                 Welcome Back
               </h2>
               <p className="text-[13px] lg:text-[clamp(12px,0.95vw,16px)] text-slate-500 mt-1">
