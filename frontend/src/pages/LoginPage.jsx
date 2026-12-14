@@ -7,16 +7,23 @@ import {
   EyeOff,
   ArrowRight,
   Loader2,
-  BarChart3,
+  Factory,
+  Ship,
   Package,
-  Users,
-  FileCheck2
+  Truck
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { AlZaydanCrest } from '../components/AlZaydanLogo';
 import { loginWithApi } from '../api/crmApi';
 import { syncUsersFromD1 } from '../utils/userDirectory';
-import alzaydanLoginLeftBg from '../assets/alzaydan-login-left-bg.jpg';
+import loginBackground from '../assets/alzaydan-login-port-bg.jpg';
+
+const FEATURES = [
+  { icon: Factory, title: 'Manufacture', lines: ['Source from', 'trusted factories'] },
+  { icon: Ship, title: 'Import', lines: ['Bring global', 'products to you'] },
+  { icon: Package, title: 'Supply', lines: ['Ensure reliable', 'and timely supply'] },
+  { icon: Truck, title: 'Distribute', lines: ['Deliver across the', 'UAE & GCC'] }
+];
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -86,228 +93,178 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row font-sans bg-[#EEF5FD] text-slate-800 antialiased selection:bg-[#003579] selection:text-white lg:h-screen lg:overflow-hidden overflow-y-auto overflow-x-hidden">
+    <div className="relative min-h-screen w-full font-sans text-slate-800 antialiased selection:bg-[#003579] selection:text-white overflow-x-hidden lg:h-screen lg:overflow-hidden">
       <Toaster position="top-right" richColors theme="light" />
 
-      {/* ================= LEFT SECTION: Rich Corporate Visual & Branding ================= */}
-      <div className="w-full lg:w-[57.5%] relative overflow-hidden flex flex-col justify-start bg-[#011635] lg:bg-transparent lg:px-12 lg:pt-10 lg:pb-10 text-white lg:h-full shadow-2xl z-10 shrink-0 select-none">
+      {/* Full-bleed port & logistics background */}
+      <img
+        src={loginBackground}
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 w-full h-full object-cover object-[60%_center] select-none pointer-events-none z-0"
+      />
+      {/* Readability overlays: navy on the left and top, stronger on small screens */}
+      <div className="absolute inset-0 z-0 pointer-events-none bg-[#03142f]/55 lg:bg-transparent" />
+      <div className="absolute inset-0 z-0 pointer-events-none bg-gradient-to-r from-[#03142f]/80 via-[#03142f]/35 to-transparent" />
+      <div className="absolute inset-x-0 top-0 h-[55%] z-0 pointer-events-none bg-gradient-to-b from-[#03142f]/60 to-transparent" />
 
-        {/* Desktop-Only Full-Bleed Background (100% untouched on lg+) */}
-        <img
-          src={alzaydanLoginLeftBg}
-          alt="Al Zaydan International Modern Headquarters"
-          className="hidden lg:block absolute inset-0 w-full h-full object-cover object-bottom select-none pointer-events-none z-0"
-        />
+      <div className="relative z-10 min-h-screen lg:h-full w-full flex flex-col lg:flex-row lg:items-stretch">
 
-        {/* Upper Branding Text Block (Solid navy sky on mobile, overlaid on desktop sky) */}
-        <div className="relative z-10 px-5 pt-6 pb-3 sm:px-9 sm:pt-8 sm:pb-4 lg:p-0">
-          {/* Top Header: Brand Logo */}
-          <div className="flex items-center">
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              <AlZaydanCrest className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 drop-shadow-sm" twoTone={true} />
-              <div className="leading-tight">
-                <span className="text-sm sm:text-base font-black tracking-wider text-white block">
-                  AL ZAYDAN
-                </span>
-                <span className="text-[10px] sm:text-xs text-white/90 font-bold tracking-widest uppercase block mt-0.5">
-                  INTERNATIONAL
-                </span>
-              </div>
+        {/* ================= LEFT: Brand, headline & features ================= */}
+        <div className="flex-1 min-w-0 px-5 pt-7 pb-6 sm:px-10 sm:pt-10 lg:pl-[5.5vw] lg:pr-8 lg:pt-[5.5vh] lg:pb-10 text-white select-none">
+          {/* Logo */}
+          <div className="flex items-center gap-3 sm:gap-4">
+            <AlZaydanCrest className="w-11 h-11 sm:w-14 sm:h-14 shrink-0 drop-shadow" twoTone={true} />
+            <span className="w-px h-9 sm:h-11 bg-white/40" />
+            <div className="leading-tight">
+              <span className="block text-lg sm:text-2xl font-extrabold tracking-wide text-white">AL ZAYDAN</span>
+              <span className="block text-[11px] sm:text-sm font-medium tracking-[0.22em] text-white/90 mt-0.5">INTERNATIONAL</span>
             </div>
           </div>
 
-          {/* Headline, Subtitle & 4 Feature Pillars */}
-          <div className="mt-4 sm:mt-6 lg:mt-8 max-w-xl">
-            <h1 className="text-[22px] sm:text-3xl lg:text-[34px] xl:text-[38px] font-black text-white tracking-tight leading-[1.15]">
-              Enterprise CRM for <br className="hidden sm:inline" />
-              <span className="text-white"> Global Trade</span>
-            </h1>
+          {/* Headline */}
+          <h1 className="mt-7 sm:mt-10 lg:mt-[6vh] text-[28px] sm:text-[40px] lg:text-[clamp(36px,3.3vw,58px)] font-extrabold tracking-tight leading-[1.12] drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)]">
+            Connecting Global
+            <br />
+            <span className="text-[#3B8BFF]">Manufacturers</span> to Your Business
+          </h1>
+          <div className="mt-4 sm:mt-5 h-1.5 w-16 sm:w-20 rounded-full bg-[#2F7BFF]" />
 
-            <p className="text-blue-100/90 text-xs sm:text-sm lg:text-[14px] leading-relaxed max-w-[420px] font-normal mt-2 sm:mt-3 mb-4 sm:mb-6">
-              Manage sales, customers, quotations, and commercial operations in one unified platform.
-            </p>
+          <p className="mt-4 sm:mt-5 max-w-[640px] text-sm sm:text-base lg:text-[clamp(15px,1.15vw,20px)] leading-relaxed text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.4)]">
+            A B2B trading, sourcing, and distribution company providing industrial and commercial products across the UAE and GCC.
+          </p>
 
-            {/* 4 Feature Pillars */}
-            <div className="grid grid-cols-4 divide-x divide-white/20 max-w-[380px] sm:max-w-[400px]">
-              <div className="flex flex-col items-center text-center pr-1.5 sm:pr-2">
-                <BarChart3 className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
-                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
-                  Sales
-                </span>
-                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
-                  Management
+          {/* Feature pillars */}
+          <div className="mt-6 sm:mt-8 grid grid-cols-2 sm:grid-cols-4 gap-y-5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)] sm:gap-y-0 sm:divide-x sm:divide-white/30 max-w-[720px]">
+            {FEATURES.map(({ icon: Icon, title, lines }) => (
+              <div key={title} className="flex flex-col items-center text-center px-2 sm:px-4">
+                <Icon className="w-8 h-8 sm:w-10 sm:h-10 text-white mb-2" strokeWidth={1.6} />
+                <span className="text-sm sm:text-base lg:text-lg font-bold text-white leading-tight">{title}</span>
+                <span className="mt-1 text-xs sm:text-[13px] lg:text-sm text-white/85 leading-snug">
+                  {lines[0]}
+                  <br />
+                  {lines[1]}
                 </span>
               </div>
-
-              <div className="flex flex-col items-center text-center px-1.5 sm:px-2">
-                <Package className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
-                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
-                  Inventory
-                </span>
-                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
-                  Control
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center text-center px-1.5 sm:px-2">
-                <Users className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
-                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
-                  Customer
-                </span>
-                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
-                  Management
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center text-center pl-1.5 sm:pl-2">
-                <FileCheck2 className="w-4 h-4 sm:w-6 sm:h-6 text-white mb-1 sm:mb-1.5" />
-                <span className="text-[10px] sm:text-xs font-semibold text-white leading-tight">
-                  Quotations
-                </span>
-                <span className="text-[9px] sm:text-[11px] font-normal text-blue-100/80 leading-tight">
-                  &amp; Approvals
-                </span>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* Mobile-Only Clear Full HQ Building Image (Unobscured, below text & above login card) */}
-        <div className="lg:hidden relative w-full h-56 sm:h-68 overflow-hidden">
-          <img
-            src={alzaydanLoginLeftBg}
-            alt="Al Zaydan International Modern Headquarters"
-            className="w-full h-full object-cover object-bottom select-none pointer-events-none"
-          />
-          <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-[#011635] via-[#011635]/60 to-transparent pointer-events-none" />
-        </div>
-      </div>
+        {/* ================= RIGHT: Sign-in card ================= */}
+        <div className="w-full lg:w-auto flex items-start lg:items-center justify-center px-4 pb-10 sm:px-8 lg:pl-0 lg:pr-[4vw] lg:py-8 lg:overflow-y-auto">
+          <div className="w-full max-w-[520px] lg:w-[clamp(460px,30vw,560px)] lg:max-w-none bg-white rounded-[28px] sm:rounded-[32px] px-6 py-8 sm:px-11 sm:py-11 shadow-[0_30px_80px_-20px_rgba(2,20,60,0.55)] border border-white/80">
 
-      {/* ================= RIGHT SECTION: Crisp Floating Sign In Box ================= */}
-      <div className="w-full lg:w-[42.5%] flex flex-col items-center justify-start lg:justify-center px-4 py-6 pb-8 sm:px-6 sm:py-8 lg:p-8 relative bg-gradient-to-br from-[#EEF5FD] via-[#E4EFFB] to-[#DCEBFB] lg:h-full lg:overflow-y-auto flex-1">
-
-        {/* Subtle Decorative Wave Curve in Background */}
-        <div className="absolute inset-0 pointer-events-none opacity-40 overflow-hidden">
-          <svg className="w-full h-full" viewBox="0 0 600 800" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
-            <path d="M 0 300 C 200 200 400 450 600 350 L 600 800 L 0 800 Z" fill="#E0EDFB" opacity="0.5" />
-            <path d="M 0 500 C 250 400 350 650 600 550 L 600 800 L 0 800 Z" fill="#D2E5FA" opacity="0.4" />
-          </svg>
-        </div>
-
-        {/* Clean Floating White Login Card (Directly under the building on mobile, untouched on desktop) */}
-        <div className="w-full max-w-[395px] bg-white rounded-[28px] sm:rounded-[32px] p-6 sm:p-8 shadow-2xl shadow-blue-900/10 border border-white/80 relative z-10">
-
-          {/* Logo Header: Horizontal Crest & Text */}
-          <div className="flex items-center justify-center gap-2.5 mb-4">
-            <AlZaydanCrest className="w-8 h-8 shrink-0" twoTone={true} />
-            <div className="text-left">
-              <span className="text-sm sm:text-base font-black tracking-wider text-[#002B66] block leading-tight">
-                AL ZAYDAN
-              </span>
-              <span className="text-[10px] text-[#002B66]/80 font-bold tracking-widest uppercase block mt-0.5">
-                INTERNATIONAL
-              </span>
-            </div>
-          </div>
-
-          <div className="text-center mb-5">
-            <h2 className="text-2xl sm:text-[26px] font-black text-[#002B66] tracking-tight">
-              Welcome Back
-            </h2>
-            <p className="text-xs sm:text-[13px] text-slate-500 mt-1 font-normal">
-              Sign in to your enterprise workspace
-            </p>
-          </div>
-
-          {/* Form */}
-          <form onSubmit={handleSignIn} className="space-y-4">
-            {/* Email or Username */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Email or Username
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-                  <Mail className="w-4 h-4" />
-                </span>
-                <input
-                  type="text"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Enter your email or username"
-                  required
-                  className="w-full bg-white border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-[16px] sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-2 focus:ring-[#003579]/15 transition"
-                />
+            {/* Card logo */}
+            <div className="flex items-center justify-center gap-3 mb-6">
+              <AlZaydanCrest className="w-11 h-11 sm:w-12 sm:h-12 shrink-0" twoTone={true} />
+              <div className="text-left leading-tight">
+                <span className="block text-lg sm:text-xl font-extrabold tracking-wide text-[#0B1F4D]">AL ZAYDAN</span>
+                <span className="block text-[11px] sm:text-xs font-bold tracking-[0.18em] text-[#0B1F4D] mt-0.5">INTERNATIONAL</span>
               </div>
             </div>
 
-            {/* Password */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
-                  <Lock className="w-4 h-4" />
-                </span>
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  required
-                  className="w-full bg-white border border-slate-200 rounded-xl py-3 pl-10 pr-10 text-[16px] sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-2 focus:ring-[#003579]/15 transition"
-                />
+            <div className="text-center mb-7 sm:mb-8">
+              <h2 className="text-[28px] sm:text-[34px] font-extrabold text-[#0B1F4D] tracking-tight leading-tight">
+                Welcome Back
+              </h2>
+              <p className="text-sm sm:text-base text-slate-500 mt-1.5">
+                Sign in to your enterprise workspace
+              </p>
+            </div>
+
+            <form onSubmit={handleSignIn} className="space-y-5 sm:space-y-6">
+              {/* Email or Username */}
+              <div>
+                <label htmlFor="login-identifier" className="block text-sm font-bold text-[#0B1F4D] mb-2">
+                  Email or Username
+                </label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-slate-500">
+                    <Mail className="w-5 h-5" />
+                  </span>
+                  <input
+                    id="login-identifier"
+                    type="text"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your email or username"
+                    required
+                    className="w-full h-14 sm:h-[60px] bg-white border border-slate-200 rounded-xl pl-12 pr-4 text-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-4 focus:ring-[#003579]/10 transition"
+                  />
+                </div>
+              </div>
+
+              {/* Password */}
+              <div>
+                <label htmlFor="login-password" className="block text-sm font-bold text-[#0B1F4D] mb-2">
+                  Password
+                </label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-slate-500">
+                    <Lock className="w-5 h-5" />
+                  </span>
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    required
+                    className="w-full h-14 sm:h-[60px] bg-white border border-slate-200 rounded-xl pl-12 pr-12 text-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-4 focus:ring-[#003579]/10 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 flex items-center pr-4 text-slate-500 hover:text-slate-700 cursor-pointer"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
+              </div>
+
+              {/* Remember Me & Forgot Password */}
+              <div className="flex items-center justify-between text-sm">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none text-slate-700 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-5 h-5 rounded border-slate-300 accent-[#1D5FD6] cursor-pointer"
+                  />
+                  <span>Remember me</span>
+                </label>
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={handleForgotPassword}
+                  className="font-bold text-[#1D5FD6] hover:text-[#003579] hover:underline cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  Forgot Password?
                 </button>
               </div>
-            </div>
 
-            {/* Remember Me & Forgot Password */}
-            <div className="flex items-center justify-between text-xs pt-0.5">
-              <label className="flex items-center gap-2 cursor-pointer select-none text-slate-700 font-medium">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 text-[#003579] focus:ring-[#003579] cursor-pointer"
-                />
-                <span>Remember me</span>
-              </label>
+              {/* Sign In */}
               <button
-                type="button"
-                onClick={handleForgotPassword}
-                className="text-xs font-bold text-[#003579] hover:text-[#00265C] hover:underline cursor-pointer"
+                type="submit"
+                disabled={isLoading}
+                className="w-full h-14 sm:h-[60px] bg-[#0A2E7A] hover:bg-[#08245F] active:scale-[0.99] text-white font-bold rounded-xl transition duration-150 shadow-lg shadow-[#0A2E7A]/30 flex items-center justify-center gap-2.5 text-lg cursor-pointer !mt-7 disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                Forgot Password?
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>Signing In...</span>
+                  </>
+                ) : (
+                  <>
+                    <ArrowRight className="w-5 h-5" />
+                    <span>Sign In</span>
+                  </>
+                )}
               </button>
-            </div>
-
-            {/* Primary Sign In Button: Corporate Dark Blue (#003579) */}
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full bg-[#003579] hover:bg-[#002759] active:scale-[0.99] text-white font-bold py-3 sm:py-3.5 rounded-xl transition duration-150 shadow-md shadow-[#003579]/25 flex items-center justify-center gap-2 text-sm sm:text-base cursor-pointer mt-5 disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Signing In...</span>
-                </>
-              ) : (
-                <>
-                  <ArrowRight className="w-4 h-4" />
-                  <span>Sign In</span>
-                </>
-              )}
-            </button>
-          </form>
+            </form>
+          </div>
         </div>
       </div>
     </div>
