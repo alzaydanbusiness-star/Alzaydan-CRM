@@ -186,9 +186,11 @@ export function TaxInvoiceLayout({ ctx }) {
     company, data, docNumber, docDate, dueDate, preparedBy, customerName, customerLocation, customerCity,
     customerEmail, customerTrn, contactPerson, contactMobile, customFields, paymentLocation, invoiceType,
     refNumber, lpoNumber, lpoDate, paymentStatus, rawAdv, rawBal, notes, productsList, discountLabel,
-    gross, disc, netAmt, vatRate, vatAmt, adj, totalAmt, amountInWords
+    gross, disc, netAmt, vatRate, vatAmt, adj, totalAmt, amountInWords, variant
   } = ctx;
   const cur = company.currency;
+  // The quotation uses this same layout, without payment rows or the taxable column.
+  const isQuote = variant === 'quotation';
 
   // Per-line taxable value and VAT, shared out so the lines add up to the document totals.
   const lines = productsList.map((p) => {
@@ -204,7 +206,7 @@ export function TaxInvoiceLayout({ ctx }) {
   const terms = paymentTermsLabel(data.paymentTerms || data.terms, docDate, dueDate);
 
   // Reference layout: only Invoice Date, Terms, Due Date and VAT No. on the right.
-  const meta = [
+  const meta = isQuote ? [['Quote Date', docDate]] : [
     ['Invoice Date', docDate],
     terms && ['Terms', terms],
     dueDate && ['Due Date', dueDate],
@@ -212,7 +214,13 @@ export function TaxInvoiceLayout({ ctx }) {
   ].filter(Boolean);
 
   // Everything else stays on the invoice, but as one small grey line.
-  const extraMeta = [
+  const extraMeta = isQuote ? [
+    refNumber && refNumber !== '—' && refNumber !== docNumber && ['Reference', refNumber],
+    paymentLocation && ['Place of Supply', paymentLocation],
+    lpoNumber && ['LPO No.', lpoNumber],
+    customerTrn && ['Customer VAT No.', customerTrn],
+    preparedBy && ['Prepared By', preparedBy]
+  ].filter(Boolean) : [
     paymentLocation && ['Place of Supply', paymentLocation],
     invoiceType && ['Invoice Type', invoiceType],
     refNumber && refNumber !== '—' && ['Ref / Order', refNumber],
@@ -226,7 +234,7 @@ export function TaxInvoiceLayout({ ctx }) {
 
   return (
     <div className="text-[12px]" style={{ fontFamily: FONT, color: INK }}>
-      <Header title="Tax Invoice" docNumber={docNumber} balanceDue={`${cur} ${fmt(rawBal)}`} />
+      <Header title={isQuote ? 'Quotation' : 'Tax Invoice'} docNumber={docNumber} balanceDue={isQuote ? '' : `${cur} ${fmt(rawBal)}`} />
 
       <div className="mt-6">
         <CompanyBlock company={company} />
@@ -274,7 +282,7 @@ export function TaxInvoiceLayout({ ctx }) {
             <th className="py-2.5 px-2 text-left font-normal">Item &amp; Description</th>
             <th className="py-2.5 px-2 text-right font-normal w-16">Qty</th>
             <th className="py-2.5 px-2 text-right font-normal w-[72px]">Rate</th>
-            <th className="py-2.5 px-2 text-right font-normal w-[84px] leading-tight">Taxable<br />Amount</th>
+            {!isQuote && <th className="py-2.5 px-2 text-right font-normal w-[84px] leading-tight">Taxable<br />Amount</th>}
             <th className="py-2.5 px-2 text-right font-normal w-[72px]">Tax</th>
             <th className="py-2.5 px-2 text-right font-normal w-[88px]">Amount</th>
           </tr>
@@ -314,7 +322,7 @@ export function TaxInvoiceLayout({ ctx }) {
                 <div className="text-[10px] text-[#555]">{p.uom || 'Pcs'}</div>
               </td>
               <td className="py-3 px-2 text-right">{fmt(pr)}</td>
-              <td className="py-3 px-2 text-right">{fmt(taxable)}</td>
+              {!isQuote && <td className="py-3 px-2 text-right">{fmt(taxable)}</td>}
               <td className="py-3 px-2 text-right">
                 {fmt(tax)}
                 <div className="text-[10px] text-[#555]">{vatAmt > 0 ? `${fmt(vatRate)}%` : '0.00%'}</div>
@@ -324,7 +332,7 @@ export function TaxInvoiceLayout({ ctx }) {
           ))}
           <tr className="border-b border-[#ccc]">
             <td colSpan={4} className="py-3 px-2 text-right font-bold">Sub Total</td>
-            <td className="py-3 px-2 text-right">{fmt(netAmt)}</td>
+            {!isQuote && <td className="py-3 px-2 text-right">{fmt(netAmt)}</td>}
             <td className="py-3 px-2 text-right">{fmt(vatAmt)}</td>
             <td className="py-3 px-2 text-right">{fmt(netAmt + vatAmt)}</td>
           </tr>
@@ -352,15 +360,27 @@ export function TaxInvoiceLayout({ ctx }) {
         <div className="w-[300px] text-[12px] pt-1">
           {disc > 0 && <TotalRow label={discountLabel} value={`(-) ${fmt(disc)}`} />}
           {adj !== 0 && <TotalRow label="Adjustment" value={fmt(adj)} />}
-          <TotalRow label="Total" value={`${cur} ${fmt(totalAmt)}`} bold />
-          {rawAdv > 0 && <TotalRow label="Payment Made" value={`(-) ${fmt(rawAdv)}`} />}
-          <div
-            className="flex justify-between py-3 px-3 mt-1 font-bold"
-            style={{ background: '#F2F2F2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
-          >
-            <span className="flex-1 text-right pr-8">Balance Due</span>
-            <span>{cur} {fmt(rawBal)}</span>
-          </div>
+          {isQuote ? (
+            <div
+              className="flex justify-between py-3 px-3 mt-1 font-bold"
+              style={{ background: '#F2F2F2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+            >
+              <span className="flex-1 text-right pr-8">Total</span>
+              <span>{cur} {fmt(totalAmt)}</span>
+            </div>
+          ) : (
+            <>
+              <TotalRow label="Total" value={`${cur} ${fmt(totalAmt)}`} bold />
+              {rawAdv > 0 && <TotalRow label="Payment Made" value={`(-) ${fmt(rawAdv)}`} />}
+              <div
+                className="flex justify-between py-3 px-3 mt-1 font-bold"
+                style={{ background: '#F2F2F2', WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}
+              >
+                <span className="flex-1 text-right pr-8">Balance Due</span>
+                <span>{cur} {fmt(rawBal)}</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -393,7 +413,7 @@ export function TaxInvoiceLayout({ ctx }) {
       {/* Notes */}
       <div className="mt-8 alz-avoid-break">
         <div className="text-[13px]">Notes</div>
-        <div className="text-[11px] mt-1 whitespace-pre-line">{notes || 'Thanks for your business.'}</div>
+        <div className="text-[11px] mt-1 whitespace-pre-line">{notes || (isQuote ? 'Looking forward for your business.' : 'Thanks for your business.')}</div>
       </div>
 
       <SignatureBlock company={company} preparedBy={preparedBy} />
