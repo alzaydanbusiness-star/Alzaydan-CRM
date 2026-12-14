@@ -61,7 +61,7 @@ function SignatureBlock({ company, preparedBy, receivedBy, isDelivery, stampSize
   return (
     <div className="flex justify-between items-end mt-6 text-[12px] alz-avoid-break" style={{ color: INK }}>
       <div>
-        <div className="text-[11px] font-semibold uppercase text-[#333] mb-1">For {company.name}</div>
+        <div className="text-[11px] font-semibold uppercase text-[#333] mb-1">{company.name}</div>
         <CompanyStamp company={company} size={stampSize} />
         {preparedBy && <div className="font-semibold mt-1">{preparedBy}</div>}
         <div className="text-[13px] mt-1">Authorized Signature</div>

@@ -801,7 +801,7 @@ export default function CommercialDocumentPdfModal({
             <div className="flex justify-between items-end text-xs">
               <div className="space-y-1">
                 <div className="font-bold text-slate-900 uppercase">
-                  For {company.name}
+                  {company.name}
                 </div>
                 <div className="text-[#011635] font-bold pt-12">
                   {preparedBy}
