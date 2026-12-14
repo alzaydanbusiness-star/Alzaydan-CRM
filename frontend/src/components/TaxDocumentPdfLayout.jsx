@@ -57,12 +57,12 @@ export function CompanyStamp({ size = 116 }) {
   return <img src={companyStampImg} alt="Company stamp" style={{ width: size, height: 'auto' }} className="block" />;
 }
 
-function SignatureBlock({ company, preparedBy, receivedBy, isDelivery }) {
+function SignatureBlock({ company, preparedBy, receivedBy, isDelivery, stampSize = 116 }) {
   return (
     <div className="flex justify-between items-end mt-6 text-[12px] alz-avoid-break" style={{ color: INK }}>
       <div>
         <div className="text-[11px] font-semibold uppercase text-[#333] mb-1">For {company.name}</div>
-        <CompanyStamp company={company} />
+        <CompanyStamp company={company} size={stampSize} />
         {preparedBy && <div className="font-semibold mt-1">{preparedBy}</div>}
         <div className="text-[13px] mt-1">Authorized Signature</div>
       </div>
@@ -457,11 +457,11 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
         balanceDue={Number.isFinite(Number(data.balanceDue)) && data.balanceDue !== null && data.balanceDue !== '' ? `${company.currency} ${fmt(Number(data.balanceDue))}` : ''}
       />
 
-      <div className="mt-8">
+      <div className="mt-5">
         <CompanyBlock company={company} />
       </div>
 
-      <div className="flex justify-between items-end gap-8 mt-8">
+      <div className="flex justify-between items-end gap-8 mt-5">
         <div className="leading-[1.45]">
           <div className="text-[13px] text-[#333]">Bill To</div>
           <div className="font-bold uppercase">{customer}</div>
@@ -526,13 +526,13 @@ export function DeliveryNoteLayout({ ctx, cleanField }) {
         </tbody>
       </table>
 
-      <div className="mt-12 alz-avoid-break">
+      <div className="mt-7 alz-avoid-break">
         <div className="text-[13px]">Notes</div>
         {remarks && <div className="text-[11px] mt-1 whitespace-pre-line">{remarks}</div>}
         <div className="text-[11px] mt-1">Thanks for your business.</div>
       </div>
 
-      <SignatureBlock company={company} preparedBy={preparedBy} receivedBy={receivedBy} isDelivery />
+      <SignatureBlock company={company} preparedBy={preparedBy} receivedBy={receivedBy} isDelivery stampSize={100} />
 
       <ScreenFooter company={company} />
     </div>
