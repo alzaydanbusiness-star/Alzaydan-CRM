@@ -7,10 +7,10 @@ import {
   EyeOff,
   ArrowRight,
   Loader2,
-  Factory,
-  Ship,
+  BarChart3,
   Package,
-  Truck
+  Users,
+  FileCheck2
 } from 'lucide-react';
 import { toast, Toaster } from 'sonner';
 import { AlZaydanCrest } from '../components/AlZaydanLogo';
@@ -23,10 +23,10 @@ import '@fontsource/poppins/700.css';
 import loginBackground from '../assets/alzaydan-login-port-bg.jpg';
 
 const FEATURES = [
-  { icon: Factory, title: 'Manufacture', lines: ['Source from', 'trusted factories'] },
-  { icon: Ship, title: 'Import', lines: ['Bring global', 'products to you'] },
-  { icon: Package, title: 'Supply', lines: ['Ensure reliable', 'and timely supply'] },
-  { icon: Truck, title: 'Distribute', lines: ['Deliver across the', 'UAE & GCC'] }
+  { icon: BarChart3, title: 'Sales', lines: ['Management'] },
+  { icon: Package, title: 'Inventory', lines: ['Control'] },
+  { icon: Users, title: 'Customer', lines: ['Management'] },
+  { icon: FileCheck2, title: 'Quotations', lines: ['& Approvals'] }
 ];
 
 export default function LoginPage() {
@@ -129,26 +129,29 @@ export default function LoginPage() {
 
           {/* Headline */}
           <h1 className="mt-7 lg:mt-[clamp(24px,5.5vh,56px)] text-[26px] sm:text-[34px] lg:text-[clamp(26px,2.4vw,46px)] font-semibold tracking-[-0.01em] leading-[1.18] drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
-            Connecting Global
+            Enterprise CRM for
             <br />
-            <span className="text-[#2D8CFF]">Manufacturers</span> to Your Business
+            <span className="text-[#2D8CFF]">Global Trade</span>
           </h1>
           <div className="mt-3 lg:mt-[clamp(10px,1.6vh,16px)] h-1 lg:h-[5px] w-14 lg:w-[4.5vw] max-w-[80px] rounded-full bg-[#1E6FFF]" />
 
-          <p className="mt-3 lg:mt-[clamp(10px,1.8vh,18px)] max-w-[560px] lg:max-w-[40vw] text-[13px] sm:text-sm lg:text-[clamp(13px,1.05vw,18px)] leading-[1.45] text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
-            A B2B trading, sourcing, and distribution company providing industrial and commercial products across the UAE and GCC.
+          <p className="mt-3 lg:mt-[clamp(10px,1.8vh,18px)] max-w-[560px] lg:max-w-[31vw] text-[13px] sm:text-sm lg:text-[clamp(13px,1.05vw,18px)] leading-[1.45] text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
+            Manage sales, customers, quotations, and commercial operations in one unified platform.
           </p>
 
           {/* Feature pillars */}
-          <div className="mt-5 lg:mt-[clamp(14px,3vh,30px)] grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-white/40 max-w-[620px] lg:max-w-[46vw] drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
+          <div className="mt-5 lg:mt-[clamp(14px,3vh,30px)] grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-white/40 max-w-[620px] lg:max-w-[36vw] drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
             {FEATURES.map(({ icon: Icon, title, lines }) => (
               <div key={title} className="flex flex-col items-center text-center px-2 lg:px-[1vw]">
                 <Icon className="w-7 h-7 lg:w-[clamp(26px,2.2vw,40px)] lg:h-[clamp(26px,2.2vw,40px)] text-white mb-1.5" strokeWidth={1.6} />
                 <span className="text-[13px] sm:text-sm lg:text-[clamp(13px,1.1vw,19px)] font-semibold text-white leading-tight">{title}</span>
                 <span className="mt-0.5 text-[11px] sm:text-xs lg:text-[clamp(11px,0.8vw,14px)] text-white/95 leading-snug">
-                  {lines[0]}
-                  <br />
-                  {lines[1]}
+                  {lines.map((line, i) => (
+                    <React.Fragment key={line}>
+                      {i > 0 && <br />}
+                      {line}
+                    </React.Fragment>
+                  ))}
                 </span>
               </div>
             ))}
