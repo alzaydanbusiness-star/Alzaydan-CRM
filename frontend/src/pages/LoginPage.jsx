@@ -98,27 +98,25 @@ export default function LoginPage() {
 
   return (
     <div
-      className="relative min-h-screen w-full text-slate-800 antialiased selection:bg-[#003579] selection:text-white overflow-x-hidden lg:h-screen lg:overflow-hidden"
+      className="min-h-screen w-full flex flex-col lg:flex-row text-slate-800 antialiased selection:bg-[#003579] selection:text-white overflow-x-hidden lg:h-screen lg:overflow-hidden"
       style={{ fontFamily: "'Poppins', ui-sans-serif, system-ui, sans-serif" }}
     >
       <Toaster position="top-right" richColors theme="light" />
 
-      {/* Full-bleed port & logistics background */}
-      <img
-        src={loginBackground}
-        alt=""
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full object-cover object-[center_70%] select-none pointer-events-none z-0"
-      />
-      {/* Light overlays: just enough for white text on the left; darker on phones where text sits over the photo */}
-      <div className="absolute inset-0 z-0 pointer-events-none bg-[#03142f]/45 lg:bg-transparent" />
-      <div className="absolute inset-0 z-0 pointer-events-none bg-gradient-to-r from-[#03142f]/45 via-[#03142f]/15 via-30% to-transparent to-60%" />
-      <div className="absolute inset-x-0 top-0 h-[45%] z-0 pointer-events-none bg-gradient-to-b from-[#03142f]/35 to-transparent" />
+      {/* ================= LEFT HALF: Port photo with brand, headline & features ================= */}
+      <div className="relative w-full lg:w-[57.5%] lg:h-full shrink-0 overflow-hidden text-white select-none bg-[#0a1f44]">
+        <img
+          src={loginBackground}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-[center_70%] pointer-events-none"
+        />
+        {/* Light overlays so the white text stays readable over the sky */}
+        <div className="absolute inset-0 pointer-events-none bg-[#03142f]/35 lg:bg-transparent" />
+        <div className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#03142f]/45 via-[#03142f]/15 via-45% to-transparent to-80%" />
+        <div className="absolute inset-x-0 top-0 h-[60%] pointer-events-none bg-gradient-to-b from-[#03142f]/50 to-transparent" />
 
-      <div className="relative z-10 min-h-screen lg:h-full w-full flex flex-col lg:flex-row">
-
-        {/* ================= LEFT: Brand, headline & features ================= */}
-        <div className="flex-1 min-w-0 px-5 pt-7 pb-6 sm:px-10 sm:pt-9 lg:pl-[5.5vw] lg:pr-6 lg:pt-[5vh] lg:pb-8 text-white select-none">
+        <div className="relative z-10 px-5 pt-7 pb-10 sm:px-10 sm:pt-9 sm:pb-14 lg:pl-[3.6vw] lg:pr-[2.5vw] lg:pt-[5vh] lg:pb-8">
           {/* Logo */}
           <div className="flex items-center gap-3">
             <AlZaydanCrest className="w-10 h-10 lg:w-[clamp(40px,3.2vw,56px)] lg:h-[clamp(40px,3.2vw,56px)] shrink-0 drop-shadow" twoTone={true} />
@@ -130,19 +128,19 @@ export default function LoginPage() {
           </div>
 
           {/* Headline */}
-          <h1 className="mt-7 lg:mt-[clamp(24px,5.5vh,56px)] text-[26px] sm:text-[34px] lg:text-[clamp(28px,2.55vw,48px)] font-semibold tracking-[-0.01em] leading-[1.18] drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
+          <h1 className="mt-7 lg:mt-[clamp(24px,5.5vh,56px)] text-[26px] sm:text-[34px] lg:text-[clamp(26px,2.4vw,46px)] font-semibold tracking-[-0.01em] leading-[1.18] drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
             Connecting Global
             <br />
             <span className="text-[#2D8CFF]">Manufacturers</span> to Your Business
           </h1>
           <div className="mt-3 lg:mt-[clamp(10px,1.6vh,16px)] h-1 lg:h-[5px] w-14 lg:w-[4.5vw] max-w-[80px] rounded-full bg-[#1E6FFF]" />
 
-          <p className="mt-3 lg:mt-[clamp(10px,1.8vh,18px)] max-w-[560px] lg:max-w-[38vw] text-[13px] sm:text-sm lg:text-[clamp(13px,1.05vw,18px)] leading-[1.45] text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
+          <p className="mt-3 lg:mt-[clamp(10px,1.8vh,18px)] max-w-[560px] lg:max-w-[40vw] text-[13px] sm:text-sm lg:text-[clamp(13px,1.05vw,18px)] leading-[1.45] text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
             A B2B trading, sourcing, and distribution company providing industrial and commercial products across the UAE and GCC.
           </p>
 
           {/* Feature pillars */}
-          <div className="mt-5 lg:mt-[clamp(14px,3vh,30px)] grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-white/40 max-w-[620px] lg:max-w-[42vw] drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
+          <div className="mt-5 lg:mt-[clamp(14px,3vh,30px)] grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-white/40 max-w-[620px] lg:max-w-[46vw] drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
             {FEATURES.map(({ icon: Icon, title, lines }) => (
               <div key={title} className="flex flex-col items-center text-center px-2 lg:px-[1vw]">
                 <Icon className="w-7 h-7 lg:w-[clamp(26px,2.2vw,40px)] lg:h-[clamp(26px,2.2vw,40px)] text-white mb-1.5" strokeWidth={1.6} />
@@ -157,9 +155,18 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* ================= RIGHT: Sign-in card ================= */}
-        <div className="w-full lg:w-auto flex items-start lg:items-center justify-center px-4 pb-10 sm:px-8 lg:pl-0 lg:pr-[4vw] lg:py-6 lg:overflow-y-auto">
-          <div className="w-full max-w-[420px] lg:w-[clamp(380px,27vw,500px)] lg:max-w-none bg-white rounded-[22px] lg:rounded-[26px] px-6 py-7 sm:px-8 lg:px-[clamp(26px,2.1vw,40px)] lg:py-[clamp(26px,4.2vh,40px)] shadow-[0_24px_60px_-18px_rgba(2,20,60,0.5)]">
+      </div>
+
+      {/* ================= RIGHT HALF: Light background with sign-in card ================= */}
+      <div className="relative flex-1 w-full lg:w-[42.5%] lg:h-full flex items-start lg:items-center justify-center px-4 py-8 sm:px-8 sm:py-10 lg:p-8 bg-gradient-to-br from-[#EEF5FD] via-[#E4EFFB] to-[#DCEBFB] lg:overflow-y-auto">
+        {/* Subtle decorative waves */}
+        <div className="absolute inset-0 pointer-events-none opacity-40 overflow-hidden">
+          <svg className="w-full h-full" viewBox="0 0 600 800" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+            <path d="M 0 300 C 200 200 400 450 600 350 L 600 800 L 0 800 Z" fill="#E0EDFB" opacity="0.5" />
+            <path d="M 0 500 C 250 400 350 650 600 550 L 600 800 L 0 800 Z" fill="#D2E5FA" opacity="0.4" />
+          </svg>
+        </div>
+          <div className="relative z-10 w-full max-w-[440px] lg:w-[clamp(380px,25vw,470px)] lg:max-w-none bg-white rounded-[22px] lg:rounded-[26px] px-6 py-7 sm:px-8 lg:px-[clamp(26px,2.1vw,40px)] lg:py-[clamp(26px,4.2vh,40px)] shadow-2xl shadow-blue-900/10 border border-white/80">
 
             {/* Card logo */}
             <div className="flex items-center justify-center gap-2.5 mb-4">
@@ -272,7 +279,6 @@ export default function LoginPage() {
               </button>
             </form>
           </div>
-        </div>
       </div>
     </div>
   );
