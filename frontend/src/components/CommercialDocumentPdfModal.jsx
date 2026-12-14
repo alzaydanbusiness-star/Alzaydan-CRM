@@ -184,7 +184,8 @@ export default function CommercialDocumentPdfModal({
   // so receipts or orders that carry an invoice number keep their own layout.
   const isTaxInvoiceDoc = docType === 'TAX INVOICE' || docType === 'TAX_INVOICE' || docType === 'INVOICE';
   const isReceiptDoc = docType === 'PAYMENT RECEIPT' || docType === 'RECEIPT';
-  const useNewLayout = isTaxInvoiceDoc || isDelivery || isReceiptDoc;
+  const isQuotationDoc = docType === 'QUOTATION';
+  const useNewLayout = isTaxInvoiceDoc || isDelivery || isReceiptDoc || isQuotationDoc;
 
   const docNumber =
     (isDelivery ? data.deliveryNumber || data.number : '') ||
@@ -260,7 +261,8 @@ export default function CommercialDocumentPdfModal({
     customerEmail, customerTrn, contactPerson, contactMobile, customFields: customFields.map((f) => ({ label: cleanField(f.label), value: cleanField(f.value) })),
     paymentLocation, invoiceType, refNumber, lpoNumber, lpoDate, paymentStatus, rawAdv, rawBal, notes,
     productsList, discountLabel, gross, disc, netAmt, vatRate, vatAmt, adj, totalAmt,
-    amountInWords: numberToAEDWords(totalAmt)
+    amountInWords: numberToAEDWords(totalAmt),
+    variant: isQuotationDoc ? 'quotation' : 'invoice'
   };
 
   const handleZoomIn = () => setZoomLevel((prev) => Math.min(140, prev + 10));
