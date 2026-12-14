@@ -1,6 +1,7 @@
-import React, { useId } from 'react';
+import React from 'react';
 import { AlZaydanLogo } from './AlZaydanLogo';
 import { getProductImages } from '../utils/productImages';
+import companyStampImg from '../assets/company-stamp.png';
 
 /**
  * A4 layout for the Tax Invoice and Delivery Note PDFs.
@@ -51,35 +52,9 @@ function CompanyBlock({ company }) {
   );
 }
 
-/** Round company stamp drawn as SVG from the Settings company name. */
-export function CompanyStamp({ company, size = 116 }) {
-  const uid = useId().replace(/:/g, '');
-  const top = String(company.name || '').toUpperCase();
-  const bottom = String(company.location || 'UAE').toUpperCase();
-  return (
-    <svg width={size} height={size} viewBox="0 0 200 200" aria-label="Company stamp" style={{ color: BRAND }}>
-      <defs>
-        <path id={`${uid}-top`} d="M 34.2 124 A 70 70 0 1 1 165.8 124" />
-        <path id={`${uid}-bot`} d="M 22 100 A 78 78 0 0 0 178 100" />
-      </defs>
-      <circle cx="100" cy="100" r="95" fill="none" stroke="currentColor" strokeWidth="4" />
-      <circle cx="100" cy="100" r="87" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="100" cy="100" r="60" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <text fill="currentColor" fontSize="13" fontWeight="700" fontFamily={FONT} letterSpacing="1.2">
-        <textPath href={`#${uid}-top`} startOffset="50%" textAnchor="middle" {...(top.length > 22 ? { textLength: 270, lengthAdjust: 'spacingAndGlyphs' } : {})}>{top}</textPath>
-      </text>
-      <text fill="currentColor" fontSize="12" fontWeight="700" fontFamily={FONT} letterSpacing="2">
-        <textPath href={`#${uid}-bot`} startOffset="50%" textAnchor="middle">{`★ ${bottom} ★`}</textPath>
-      </text>
-      <svg x="62" y="66" width="76" height="43" viewBox="740 920 1980 1110" fill="currentColor">
-        <path d="M 753.70 2012.73 L 1351.27 1231.30 L 1723.56 1231.25 L 1125.23 2012.73 Z" />
-        <path d="M 1356.67 1717.51 L 1508.05 2012.73 L 2052.41 2013.63 L 1902.16 1718.27 Z" />
-        <path d="M 1580.90 935.83 L 2129.62 2013.44 L 2460.75 2013.63 L 2061.87 1231.77 L 2483.79 1232.06 L 2710.30 937.54 Z" />
-      </svg>
-      <text x="100" y="126" textAnchor="middle" fill="currentColor" fontSize="15" fontWeight="800" fontFamily={FONT} letterSpacing="0.5">AL ZAYDAN</text>
-      <text x="100" y="138" textAnchor="middle" fill="currentColor" fontSize="6.5" fontWeight="700" fontFamily={FONT} letterSpacing="1.2">INTERNATIONAL FZE</text>
-    </svg>
-  );
+/** The company's own round stamp (scanned image). */
+export function CompanyStamp({ size = 116 }) {
+  return <img src={companyStampImg} alt="Company stamp" style={{ width: size, height: 'auto' }} className="block" />;
 }
 
 function SignatureBlock({ company, preparedBy, receivedBy, isDelivery }) {
@@ -661,6 +636,10 @@ export function PaymentReceiptLayout({ ctx, cleanField }) {
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <div className="mt-10">
+        <SignatureBlock company={company} preparedBy={cleanField(data.createdBy || data.owner)} />
       </div>
 
       <ScreenFooter company={company} />
