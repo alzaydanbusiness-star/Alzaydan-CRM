@@ -99,7 +99,21 @@ export default function ReceiptView({
 
   const handleOpenPdfPreview = (rec) => {
     if (!rec) return;
-    setPdfPreviewModal({ isOpen: true, data: rec });
+    // Add the linked invoice's date and amount for the "Payment for" table.
+    const ref = String(rec.invoiceRef || '').trim();
+    const inv = ref
+      ? (availableInvoices || []).find((i) => String(i.invoiceNo || i.invoiceNumber || '').trim() === ref)
+      : null;
+    setPdfPreviewModal({
+      isOpen: true,
+      data: inv
+        ? {
+            ...rec,
+            invoiceDate: rec.invoiceDate || inv.invoiceDate || inv.date || '',
+            invoiceAmount: rec.invoiceAmount ?? inv.rawAmount ?? inv.amount ?? ''
+          }
+        : rec
+    });
   };
   const handleClosePdfPreview = () => setPdfPreviewModal({ isOpen: false, data: null });
 
