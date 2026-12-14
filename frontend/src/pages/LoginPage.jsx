@@ -16,6 +16,10 @@ import { toast, Toaster } from 'sonner';
 import { AlZaydanCrest } from '../components/AlZaydanLogo';
 import { loginWithApi } from '../api/crmApi';
 import { syncUsersFromD1 } from '../utils/userDirectory';
+import '@fontsource/poppins/400.css';
+import '@fontsource/poppins/500.css';
+import '@fontsource/poppins/600.css';
+import '@fontsource/poppins/700.css';
 import loginBackground from '../assets/alzaydan-login-port-bg.jpg';
 
 const FEATURES = [
@@ -93,7 +97,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full font-sans text-slate-800 antialiased selection:bg-[#003579] selection:text-white overflow-x-hidden lg:h-screen lg:overflow-hidden">
+    <div
+      className="relative min-h-screen w-full text-slate-800 antialiased selection:bg-[#003579] selection:text-white overflow-x-hidden lg:h-screen lg:overflow-hidden"
+      style={{ fontFamily: "'Poppins', ui-sans-serif, system-ui, sans-serif" }}
+    >
       <Toaster position="top-right" richColors theme="light" />
 
       {/* Full-bleed port & logistics background */}
@@ -101,46 +108,46 @@ export default function LoginPage() {
         src={loginBackground}
         alt=""
         aria-hidden="true"
-        className="absolute inset-0 w-full h-full object-cover object-[60%_center] select-none pointer-events-none z-0"
+        className="absolute inset-0 w-full h-full object-cover object-[center_70%] select-none pointer-events-none z-0"
       />
-      {/* Readability overlays: navy on the left and top, stronger on small screens */}
-      <div className="absolute inset-0 z-0 pointer-events-none bg-[#03142f]/55 lg:bg-transparent" />
-      <div className="absolute inset-0 z-0 pointer-events-none bg-gradient-to-r from-[#03142f]/80 via-[#03142f]/35 to-transparent" />
-      <div className="absolute inset-x-0 top-0 h-[55%] z-0 pointer-events-none bg-gradient-to-b from-[#03142f]/60 to-transparent" />
+      {/* Light overlays: just enough for white text on the left; darker on phones where text sits over the photo */}
+      <div className="absolute inset-0 z-0 pointer-events-none bg-[#03142f]/45 lg:bg-transparent" />
+      <div className="absolute inset-0 z-0 pointer-events-none bg-gradient-to-r from-[#03142f]/45 via-[#03142f]/15 via-30% to-transparent to-60%" />
+      <div className="absolute inset-x-0 top-0 h-[45%] z-0 pointer-events-none bg-gradient-to-b from-[#03142f]/35 to-transparent" />
 
-      <div className="relative z-10 min-h-screen lg:h-full w-full flex flex-col lg:flex-row lg:items-stretch">
+      <div className="relative z-10 min-h-screen lg:h-full w-full flex flex-col lg:flex-row">
 
         {/* ================= LEFT: Brand, headline & features ================= */}
-        <div className="flex-1 min-w-0 px-5 pt-7 pb-6 sm:px-10 sm:pt-10 lg:pl-[5.5vw] lg:pr-8 lg:pt-[5.5vh] lg:pb-10 text-white select-none">
+        <div className="flex-1 min-w-0 px-5 pt-7 pb-6 sm:px-10 sm:pt-9 lg:pl-[5.5vw] lg:pr-6 lg:pt-[5vh] lg:pb-8 text-white select-none">
           {/* Logo */}
-          <div className="flex items-center gap-3 sm:gap-4">
-            <AlZaydanCrest className="w-11 h-11 sm:w-14 sm:h-14 shrink-0 drop-shadow" twoTone={true} />
-            <span className="w-px h-9 sm:h-11 bg-white/40" />
-            <div className="leading-tight">
-              <span className="block text-lg sm:text-2xl font-extrabold tracking-wide text-white">AL ZAYDAN</span>
-              <span className="block text-[11px] sm:text-sm font-medium tracking-[0.22em] text-white/90 mt-0.5">INTERNATIONAL</span>
+          <div className="flex items-center gap-3">
+            <AlZaydanCrest className="w-10 h-10 lg:w-[clamp(40px,3.2vw,56px)] lg:h-[clamp(40px,3.2vw,56px)] shrink-0 drop-shadow" twoTone={true} />
+            <span className="w-px h-9 lg:h-[clamp(34px,2.6vw,46px)] bg-white/50" />
+            <div className="leading-none">
+              <span className="block text-lg lg:text-[clamp(18px,1.55vw,28px)] font-bold tracking-wide text-white">AL ZAYDAN</span>
+              <span className="block text-[11px] lg:text-[clamp(11px,0.95vw,17px)] font-medium tracking-[0.12em] text-white/95 mt-1">INTERNATIONAL</span>
             </div>
           </div>
 
           {/* Headline */}
-          <h1 className="mt-7 sm:mt-10 lg:mt-[6vh] text-[28px] sm:text-[40px] lg:text-[clamp(36px,3.3vw,58px)] font-extrabold tracking-tight leading-[1.12] drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)]">
+          <h1 className="mt-7 lg:mt-[clamp(24px,5.5vh,56px)] text-[26px] sm:text-[34px] lg:text-[clamp(28px,2.55vw,48px)] font-semibold tracking-[-0.01em] leading-[1.18] drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)]">
             Connecting Global
             <br />
-            <span className="text-[#3B8BFF]">Manufacturers</span> to Your Business
+            <span className="text-[#2D8CFF]">Manufacturers</span> to Your Business
           </h1>
-          <div className="mt-4 sm:mt-5 h-1.5 w-16 sm:w-20 rounded-full bg-[#2F7BFF]" />
+          <div className="mt-3 lg:mt-[clamp(10px,1.6vh,16px)] h-1 lg:h-[5px] w-14 lg:w-[4.5vw] max-w-[80px] rounded-full bg-[#1E6FFF]" />
 
-          <p className="mt-4 sm:mt-5 max-w-[640px] text-sm sm:text-base lg:text-[clamp(15px,1.15vw,20px)] leading-relaxed text-white/90 drop-shadow-[0_1px_6px_rgba(0,0,0,0.4)]">
+          <p className="mt-3 lg:mt-[clamp(10px,1.8vh,18px)] max-w-[560px] lg:max-w-[38vw] text-[13px] sm:text-sm lg:text-[clamp(13px,1.05vw,18px)] leading-[1.45] text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.45)]">
             A B2B trading, sourcing, and distribution company providing industrial and commercial products across the UAE and GCC.
           </p>
 
           {/* Feature pillars */}
-          <div className="mt-6 sm:mt-8 grid grid-cols-2 sm:grid-cols-4 gap-y-5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.55)] sm:gap-y-0 sm:divide-x sm:divide-white/30 max-w-[720px]">
+          <div className="mt-5 lg:mt-[clamp(14px,3vh,30px)] grid grid-cols-2 sm:grid-cols-4 gap-y-4 sm:gap-y-0 sm:divide-x sm:divide-white/40 max-w-[620px] lg:max-w-[42vw] drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]">
             {FEATURES.map(({ icon: Icon, title, lines }) => (
-              <div key={title} className="flex flex-col items-center text-center px-2 sm:px-4">
-                <Icon className="w-8 h-8 sm:w-10 sm:h-10 text-white mb-2" strokeWidth={1.6} />
-                <span className="text-sm sm:text-base lg:text-lg font-bold text-white leading-tight">{title}</span>
-                <span className="mt-1 text-xs sm:text-[13px] lg:text-sm text-white/85 leading-snug">
+              <div key={title} className="flex flex-col items-center text-center px-2 lg:px-[1vw]">
+                <Icon className="w-7 h-7 lg:w-[clamp(26px,2.2vw,40px)] lg:h-[clamp(26px,2.2vw,40px)] text-white mb-1.5" strokeWidth={1.6} />
+                <span className="text-[13px] sm:text-sm lg:text-[clamp(13px,1.1vw,19px)] font-semibold text-white leading-tight">{title}</span>
+                <span className="mt-0.5 text-[11px] sm:text-xs lg:text-[clamp(11px,0.8vw,14px)] text-white/95 leading-snug">
                   {lines[0]}
                   <br />
                   {lines[1]}
@@ -151,36 +158,36 @@ export default function LoginPage() {
         </div>
 
         {/* ================= RIGHT: Sign-in card ================= */}
-        <div className="w-full lg:w-auto flex items-start lg:items-center justify-center px-4 pb-10 sm:px-8 lg:pl-0 lg:pr-[4vw] lg:py-8 lg:overflow-y-auto">
-          <div className="w-full max-w-[520px] lg:w-[clamp(460px,30vw,560px)] lg:max-w-none bg-white rounded-[28px] sm:rounded-[32px] px-6 py-8 sm:px-11 sm:py-11 shadow-[0_30px_80px_-20px_rgba(2,20,60,0.55)] border border-white/80">
+        <div className="w-full lg:w-auto flex items-start lg:items-center justify-center px-4 pb-10 sm:px-8 lg:pl-0 lg:pr-[4vw] lg:py-6 lg:overflow-y-auto">
+          <div className="w-full max-w-[420px] lg:w-[clamp(380px,27vw,500px)] lg:max-w-none bg-white rounded-[22px] lg:rounded-[26px] px-6 py-7 sm:px-8 lg:px-[clamp(26px,2.1vw,40px)] lg:py-[clamp(26px,4.2vh,40px)] shadow-[0_24px_60px_-18px_rgba(2,20,60,0.5)]">
 
             {/* Card logo */}
-            <div className="flex items-center justify-center gap-3 mb-6">
-              <AlZaydanCrest className="w-11 h-11 sm:w-12 sm:h-12 shrink-0" twoTone={true} />
-              <div className="text-left leading-tight">
-                <span className="block text-lg sm:text-xl font-extrabold tracking-wide text-[#0B1F4D]">AL ZAYDAN</span>
-                <span className="block text-[11px] sm:text-xs font-bold tracking-[0.18em] text-[#0B1F4D] mt-0.5">INTERNATIONAL</span>
+            <div className="flex items-center justify-center gap-2.5 mb-4">
+              <AlZaydanCrest className="w-10 h-10 lg:w-[clamp(36px,2.6vw,48px)] lg:h-[clamp(36px,2.6vw,48px)] shrink-0" twoTone={true} />
+              <div className="text-left leading-none">
+                <span className="block text-base lg:text-[clamp(15px,1.3vw,23px)] font-bold tracking-wide text-[#0B1F4D]">AL ZAYDAN</span>
+                <span className="block text-[10px] lg:text-[clamp(10px,0.85vw,15px)] font-semibold tracking-[0.1em] text-[#0B1F4D] mt-1">INTERNATIONAL</span>
               </div>
             </div>
 
-            <div className="text-center mb-7 sm:mb-8">
-              <h2 className="text-[28px] sm:text-[34px] font-extrabold text-[#0B1F4D] tracking-tight leading-tight">
+            <div className="text-center mb-5 lg:mb-[clamp(16px,2.6vh,26px)]">
+              <h2 className="text-[24px] lg:text-[clamp(22px,1.95vw,34px)] font-bold text-[#0B1F4D] tracking-tight leading-tight">
                 Welcome Back
               </h2>
-              <p className="text-sm sm:text-base text-slate-500 mt-1.5">
+              <p className="text-[13px] lg:text-[clamp(12px,0.95vw,16px)] text-slate-500 mt-1">
                 Sign in to your enterprise workspace
               </p>
             </div>
 
-            <form onSubmit={handleSignIn} className="space-y-5 sm:space-y-6">
+            <form onSubmit={handleSignIn} className="space-y-3.5 lg:space-y-[clamp(12px,2vh,20px)]">
               {/* Email or Username */}
               <div>
-                <label htmlFor="login-identifier" className="block text-sm font-bold text-[#0B1F4D] mb-2">
+                <label htmlFor="login-identifier" className="block text-[13px] lg:text-[clamp(12px,0.85vw,15px)] font-semibold text-[#0B1F4D] mb-1.5">
                   Email or Username
                 </label>
                 <div className="relative">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-slate-500">
-                    <Mail className="w-5 h-5" />
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-500">
+                    <Mail className="w-[18px] h-[18px]" />
                   </span>
                   <input
                     id="login-identifier"
@@ -190,19 +197,19 @@ export default function LoginPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Enter your email or username"
                     required
-                    className="w-full h-14 sm:h-[60px] bg-white border border-slate-200 rounded-xl pl-12 pr-4 text-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-4 focus:ring-[#003579]/10 transition"
+                    className="w-full h-12 lg:h-[clamp(42px,5.4vh,52px)] bg-white border border-slate-200 rounded-xl pl-11 pr-4 text-[16px] lg:text-[clamp(13px,0.9vw,16px)] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-4 focus:ring-[#003579]/10 transition"
                   />
                 </div>
               </div>
 
               {/* Password */}
               <div>
-                <label htmlFor="login-password" className="block text-sm font-bold text-[#0B1F4D] mb-2">
+                <label htmlFor="login-password" className="block text-[13px] lg:text-[clamp(12px,0.85vw,15px)] font-semibold text-[#0B1F4D] mb-1.5">
                   Password
                 </label>
                 <div className="relative">
-                  <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-slate-500">
-                    <Lock className="w-5 h-5" />
+                  <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-500">
+                    <Lock className="w-[18px] h-[18px]" />
                   </span>
                   <input
                     id="login-password"
@@ -212,34 +219,34 @@ export default function LoginPage() {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
                     required
-                    className="w-full h-14 sm:h-[60px] bg-white border border-slate-200 rounded-xl pl-12 pr-12 text-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-4 focus:ring-[#003579]/10 transition"
+                    className="w-full h-12 lg:h-[clamp(42px,5.4vh,52px)] bg-white border border-slate-200 rounded-xl pl-11 pr-11 text-[16px] lg:text-[clamp(13px,0.9vw,16px)] text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#003579] focus:ring-4 focus:ring-[#003579]/10 transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 flex items-center pr-4 text-slate-500 hover:text-slate-700 cursor-pointer"
+                    className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-500 hover:text-slate-700 cursor-pointer"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? <EyeOff className="w-[18px] h-[18px]" /> : <Eye className="w-[18px] h-[18px]" />}
                   </button>
                 </div>
               </div>
 
               {/* Remember Me & Forgot Password */}
-              <div className="flex items-center justify-between text-sm">
-                <label className="flex items-center gap-2.5 cursor-pointer select-none text-slate-700 font-medium">
+              <div className="flex items-center justify-between text-[13px] lg:text-[clamp(12px,0.85vw,15px)]">
+                <label className="flex items-center gap-2 cursor-pointer select-none text-slate-700">
                   <input
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-5 h-5 rounded border-slate-300 accent-[#1D5FD6] cursor-pointer"
+                    className="w-[18px] h-[18px] rounded border-slate-300 accent-[#1D5FD6] cursor-pointer"
                   />
                   <span>Remember me</span>
                 </label>
                 <button
                   type="button"
                   onClick={handleForgotPassword}
-                  className="font-bold text-[#1D5FD6] hover:text-[#003579] hover:underline cursor-pointer"
+                  className="font-semibold text-[#1D5FD6] hover:text-[#003579] hover:underline cursor-pointer"
                 >
                   Forgot Password?
                 </button>
@@ -249,16 +256,16 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full h-14 sm:h-[60px] bg-[#0A2E7A] hover:bg-[#08245F] active:scale-[0.99] text-white font-bold rounded-xl transition duration-150 shadow-lg shadow-[#0A2E7A]/30 flex items-center justify-center gap-2.5 text-lg cursor-pointer !mt-7 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full h-12 lg:h-[clamp(42px,5.6vh,54px)] bg-[#0A2E7A] hover:bg-[#08245F] active:scale-[0.99] text-white font-semibold rounded-xl transition duration-150 shadow-lg shadow-[#0A2E7A]/30 flex items-center justify-center gap-2 text-base lg:text-[clamp(14px,1.1vw,19px)] cursor-pointer !mt-5 lg:!mt-[clamp(16px,2.6vh,24px)] disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="w-[18px] h-[18px] animate-spin" />
                     <span>Signing In...</span>
                   </>
                 ) : (
                   <>
-                    <ArrowRight className="w-5 h-5" />
+                    <ArrowRight className="w-[18px] h-[18px]" />
                     <span>Sign In</span>
                   </>
                 )}
