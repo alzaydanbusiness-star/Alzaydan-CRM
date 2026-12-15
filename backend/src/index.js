@@ -1440,7 +1440,10 @@ app.post('/api/customers', async (c) => {
     const b = await c.req.json();
     const id = String(b.id || `cust-${Date.now()}`);
     await c.env.DB.prepare(
-      'INSERT OR REPLACE INTO customers (id, name, contact_person, email, phone, address, trn, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      // Upsert that keeps the original created_at, so editing a customer does not move it in the list
+      `INSERT INTO customers (id, name, contact_person, email, phone, address, trn, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, contact_person = excluded.contact_person, email = excluded.email,
+         phone = excluded.phone, address = excluded.address, trn = excluded.trn, data_json = excluded.data_json`
     ).bind(
       id,
       b.name || 'Customer',
