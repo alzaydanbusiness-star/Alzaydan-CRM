@@ -229,6 +229,35 @@ export default function CustomerManager({
   };
 
   const [addCustomerForm, setAddCustomerForm] = useState(initialAddCustomerForm);
+  // Customer currently being edited (null = adding a new customer)
+  const [editingCustomer, setEditingCustomer] = useState(null);
+
+  const openAddCustomer = () => {
+    setEditingCustomer(null);
+    setAddCustomerForm(initialAddCustomerForm);
+    setCustViewMode('create');
+  };
+
+  const openEditCustomer = (cust) => {
+    if (!cust) return;
+    setEditingCustomer(cust);
+    setAddCustomerForm({
+      customerName: cust.name || cust.company || '',
+      email: cust.email || cust.contactEmail || '',
+      trn: cust.trn || '',
+      country: cust.country || 'United Arab Emirates',
+      location: cust.location || '',
+      address: cust.address || ''
+    });
+    setActiveCustActionId(null);
+    setCustViewMode('create');
+  };
+
+  const closeCustomerForm = () => {
+    setEditingCustomer(null);
+    setAddCustomerForm(initialAddCustomerForm);
+    setCustViewMode('list');
+  };
 
   // -------------------------------------------------------------
   // CONTACT VIEW STATE (Image 2)
@@ -324,6 +353,44 @@ export default function CustomerManager({
       return;
     }
 
+    if (editingCustomer) {
+      const name = addCustomerForm.customerName.trim();
+      const email = (addCustomerForm.email || '').trim();
+      const address = (addCustomerForm.address || '').trim();
+      const country = addCustomerForm.country || 'United Arab Emirates';
+      const updatedCust = {
+        ...editingCustomer,
+        name,
+        company: name,
+        customerName: name,
+        email,
+        contactEmail: email,
+        trn: (addCustomerForm.trn || '').trim(),
+        country,
+        address,
+        location: (addCustomerForm.location || '').trim() || address || country
+      };
+      const sameCustomer = (c) => String(c.id) === String(editingCustomer.id);
+
+      setCustomerList((prev) => prev.map((c) => (sameCustomer(c) ? updatedCust : c)));
+      if (typeof setCustomers === 'function') {
+        setCustomers((prev) =>
+          Array.isArray(prev) ? prev.map((c) => (sameCustomer(c) ? updatedCust : c)) : prev
+        );
+      }
+      if (selectedCustDetail && sameCustomer(selectedCustDetail)) {
+        setSelectedCustDetail(updatedCust);
+      }
+
+      saveCustomerToApi(updatedCust)
+        .then(() => window.dispatchEvent(new Event('alzaydan_customer_updated')))
+        .catch(() => toast.error('Failed to save customer changes to database'));
+
+      toast.success(`Customer account "${name}" updated successfully!`);
+      closeCustomerForm();
+      return;
+    }
+
     const todayStr = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
     const newCustId = Date.now();
     const newCustCode = `AZ-CUST-${100 + customerList.length + 1}`;
@@ -376,8 +443,7 @@ export default function CustomerManager({
       .catch(() => toast.error('Failed to save customer to database'));
 
     toast.success(`Customer account "${newCust.name}" created successfully!`);
-    setCustViewMode('list');
-    setAddCustomerForm(initialAddCustomerForm);
+    closeCustomerForm();
   };
 
   const handleDeleteCustomer = (id, name) => {
@@ -526,12 +592,12 @@ export default function CustomerManager({
               <Shield className="w-4 h-4 stroke-[2.5]" />
             </div>
             <h1 className="font-extrabold text-sm uppercase text-slate-900 tracking-tight">
-              ADD CUSTOMER
+              {editingCustomer ? 'EDIT CUSTOMER' : 'ADD CUSTOMER'}
             </h1>
           </div>
           <button
             type="button"
-            onClick={() => setCustViewMode('list')}
+            onClick={closeCustomerForm}
             className="p-1.5 rounded-lg bg-red-500 hover:bg-red-600 text-white transition shadow-2xs cursor-pointer"
             title="Close and return to list"
           >
@@ -652,11 +718,11 @@ export default function CustomerManager({
               type="submit"
               className="px-6 py-2.5 rounded-xl font-bold text-xs bg-[#011635] text-white hover:bg-[#07244a] shadow-xs transition cursor-pointer"
             >
-              Submit
+              {editingCustomer ? 'Save Changes' : 'Submit'}
             </button>
             <button
               type="button"
-              onClick={() => setCustViewMode('list')}
+              onClick={closeCustomerForm}
               className="px-5 py-2.5 rounded-xl font-bold text-xs bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer flex items-center gap-1.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -1076,8 +1142,7 @@ export default function CustomerManager({
                   label: '+ Customer',
                   icon: <Plus className="w-3.5 h-3.5" />,
                   onClick: () => {
-                    setAddCustomerForm(initialAddCustomerForm);
-                    setCustViewMode('create');
+                    openAddCustomer();
                   }
                 }}
               />
@@ -1124,7 +1189,7 @@ export default function CustomerManager({
                   {
                     label: 'Edit Details',
                     icon: <Edit3 className="w-4 h-4" />,
-                    onClick: () => toast.info(`Editing account "${cust.name}"`)
+                    onClick: () => openEditCustomer(cust)
                   },
                   {
                     label: 'Delete Account',
@@ -1328,8 +1393,7 @@ export default function CustomerManager({
                 <button
                   type="button"
                   onClick={() => {
-                    setAddCustomerForm(initialAddCustomerForm);
-                    setCustViewMode('create');
+                    openAddCustomer();
                   }}
                   className="px-3.5 py-1.5 rounded-lg bg-[#10B981] hover:bg-[#059669] text-white text-xs font-bold flex items-center gap-1 shadow-2xs transition cursor-pointer"
                 >
@@ -1477,8 +1541,7 @@ export default function CustomerManager({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    toast.info(`Editing account "${cust.name}"`);
-                                    setActiveCustActionId(null);
+                                    openEditCustomer(cust);
                                   }}
                                   className="w-full px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
                                 >
