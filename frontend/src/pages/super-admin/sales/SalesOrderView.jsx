@@ -3,7 +3,6 @@ import { getDefaultVatRate } from '../../../utils/systemSettings';
 import {
   ShoppingCart,
   Search,
-  RotateCw,
   UploadCloud,
   Plus,
   Settings,
@@ -26,6 +25,12 @@ import {
 import { toast } from 'sonner';
 import { getStoredUsers, getCurrentUserName } from '../../../utils/userDirectory';
 import { getNextDocumentSequence } from '../../../utils/salesUtils';
+import {
+  ALL_ORDER_DATES,
+  getOrderMonthOptions,
+  matchesOrderDateFilter
+} from '../../../utils/orderDateFilter';
+import OrderDateFilter from '../../../components/OrderDateFilter';
 import CommercialDocumentPdfModal from '../../../components/CommercialDocumentPdfModal';
 import {
   MobileFilterCard,
@@ -91,7 +96,8 @@ export default function SalesOrderView({
   }, []);
 
   // Filter States (Image 2: 3 Rows)
-  const [filterDateRange, setFilterDateRange] = useState('All Month & Year');
+  const [filterDateRange, setFilterDateRange] = useState(ALL_ORDER_DATES);
+  const [filterCustomDate, setFilterCustomDate] = useState('');
   const [filterOwner, setFilterOwner] = useState('All Owners');
   const [filterBizOpp, setFilterBizOpp] = useState('Select');
   const [filterCampaign, setFilterCampaign] = useState('Select Campaign');
@@ -812,9 +818,35 @@ export default function SalesOrderView({
     return net + calculatedVatAmount + adj;
   }, [addOrderForm.amount, addOrderForm.discount, addOrderForm.adjustment, calculatedVatAmount]);
 
+  // Order Date filter
+  const orderMonthOptions = useMemo(
+    () => getOrderMonthOptions(orders, filterDateRange),
+    [orders, filterDateRange]
+  );
+  const handleResetDateFilter = () => {
+    setFilterDateRange(ALL_ORDER_DATES);
+    setFilterCustomDate('');
+    setCurrentPage(1);
+  };
+  const orderDateFilterProps = {
+    value: filterDateRange,
+    customDate: filterCustomDate,
+    monthOptions: orderMonthOptions,
+    onChange: (value) => {
+      setFilterDateRange(value);
+      setFilterCustomDate('');
+      setCurrentPage(1);
+    },
+    onCustomDateChange: (value) => {
+      setFilterCustomDate(value);
+      setCurrentPage(1);
+    },
+    onReset: handleResetDateFilter
+  };
+
   // Reset Filters
   const handleResetFilters = () => {
-    setFilterDateRange('All Month & Year');
+    handleResetDateFilter();
     setFilterOwner('All Owners');
     setFilterBizOpp('Select');
     setFilterCampaign('Select Campaign');
@@ -835,6 +867,7 @@ export default function SalesOrderView({
         return false;
       }
 
+      if (!matchesOrderDateFilter(item.orderDate, filterDateRange, filterCustomDate)) return false;
       if (filterOwner !== 'All Owners' && item.owner !== filterOwner) return false;
       if (filterCustomer !== 'Select Customer' && item.customer !== filterCustomer) return false;
       if (filterOrderStatus !== 'All' && item.orderStatus !== filterOrderStatus) return false;
@@ -856,6 +889,8 @@ export default function SalesOrderView({
   }, [
     orders,
     activeCategory,
+    filterDateRange,
+    filterCustomDate,
     filterOwner,
     filterCustomer,
     filterOrderStatus,
@@ -2501,7 +2536,7 @@ export default function SalesOrderView({
             <MobileFilterCard
               onResetFilters={handleResetFilters}
               activeExtraCount={
-                (filterDateRange !== 'All Month & Year' ? 1 : 0) +
+                (filterDateRange !== ALL_ORDER_DATES ? 1 : 0) +
                 (filterBizOpp !== 'Select' ? 1 : 0) +
                 (filterCampaign !== 'Select Campaign' ? 1 : 0) +
                 (filterTags ? 1 : 0) +
@@ -2569,13 +2604,7 @@ export default function SalesOrderView({
                     <label className="block text-[11px] font-bold text-[#011635] mb-1">
                       Order Date
                     </label>
-                    <input
-                      type="text"
-                      value={filterDateRange}
-                      onChange={(e) => setFilterDateRange(e.target.value)}
-                      placeholder="All Month & Year"
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-[#011635]"
-                    />
+                    <OrderDateFilter {...orderDateFilterProps} className="text-[#011635]" />
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-[#011635] mb-1">
@@ -2716,23 +2745,7 @@ export default function SalesOrderView({
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
                   Order Date
                 </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    value={filterDateRange}
-                    onChange={(e) => setFilterDateRange(e.target.value)}
-                    placeholder="All Month & Year"
-                    className="w-full pl-3 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#011635] outline-none text-slate-800"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setFilterDateRange('All Month & Year')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    title="Reset date"
-                  >
-                    <RotateCw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                <OrderDateFilter {...orderDateFilterProps} className="text-xs text-slate-800" />
               </div>
 
               <div>
